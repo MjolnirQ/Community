@@ -1,0 +1,122 @@
+package ru.nsu.community.adapter.out.persistence;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import ru.nsu.community.adapter.out.persistence.entity.CommunityEntity;
+import ru.nsu.community.adapter.out.persistence.entity.PostingPolicy;
+import ru.nsu.community.adapter.out.persistence.repository.CommunityJpaRepository;
+import ru.nsu.community.application.port.out.CommunityDetails;
+import ru.nsu.community.application.port.out.CommunityPreview;
+import ru.nsu.community.application.port.out.store.CommunityStore;
+import ru.nsu.community.domain.model.Community;
+import ru.nsu.community.domain.model.MembershipRole;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+@RequiredArgsConstructor
+public class CommunityPersistenceAdapter implements CommunityStore {
+    private final CommunityJpaRepository jpaRepository;
+
+    @Override
+    public void lockForCreation() {
+        jpaRepository.lockForCreation();
+    }
+
+    @Override
+    public Community save(Community community) {
+        return toDomain(jpaRepository.save(toEntity(community)));
+    }
+
+    @Override
+    public List<CommunityPreview> findPreviews(
+            String q, String afterName, UUID afterId, String viewerId, int fetchSize
+    ) {
+        return jpaRepository.findPreviews(toLikePattern(q), afterName, afterId, viewerId, fetchSize)
+                .stream()
+                .map(this::toPreview)
+                .toList();
+    }
+
+    private String toLikePattern(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+
+        return "%" + q.strip().toLowerCase(Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_") + "%";
+    }
+
+    private CommunityPreview toPreview(CommunityJpaRepository.CommunityPreviewRow row) {
+        String role = row.getMyMembership();
+        return new CommunityPreview(
+                row.getId(),
+                row.getName(),
+                row.getNameKey(),
+                row.getMemberCount(),
+                role == null ? null : MembershipRole.valueOf(role)
+        );
+    }
+
+    @Override
+    public Optional<Community> findById(UUID communityId) {
+        return jpaRepository.findById(communityId).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<CommunityDetails> findDetailsById(UUID communityId, String viewerId) {
+        return jpaRepository.findDetailsById(communityId, viewerId).map(this::toDetails);
+    }
+
+    @Override
+    public void deleteById(UUID communityId) {
+        jpaRepository.deleteById(communityId);
+    }
+
+    @Override
+    public long countByOwnerId(String ownerId) {
+        return jpaRepository.countByOwnerId(ownerId);
+    }
+
+    @Override
+    public boolean existsByNameIgnoreCase(String name) {
+        return jpaRepository.existsByNameIgnoreCase(name);
+    }
+
+    private Community toDomain(CommunityEntity entity) {
+        return new Community(
+                entity.getId(),
+                entity.getName(),
+                entity.getOwnerId(),
+                ru.nsu.community.domain.model.PostingPolicy.valueOf(entity.getPostingPolicy().name()),
+                entity.getCreatedAt()
+        );
+    }
+
+    private CommunityEntity toEntity(Community community) {
+        return CommunityEntity.builder()
+                .id(community.id())
+                .name(community.name())
+                .ownerId(community.ownerId())
+                .postingPolicy(PostingPolicy.valueOf(community.postingPolicy().name()))
+                .createdAt(community.createdAt())
+                .build();
+    }
+
+    private CommunityDetails toDetails(CommunityJpaRepository.CommunityDetailsRow row) {
+        String role = row.getMyMembership();
+        return new CommunityDetails(
+                row.getId(),
+                row.getName(),
+                row.getOwnerId(),
+                ru.nsu.community.domain.model.PostingPolicy.valueOf(row.getPostingPolicy()),
+                row.getMemberCount(),
+                role == null ? null : MembershipRole.valueOf(role)
+        );
+    }
+}
