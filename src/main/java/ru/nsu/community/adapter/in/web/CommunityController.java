@@ -8,10 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import ru.nsu.community.adapter.in.web.dto.CommunityPage;
-import ru.nsu.community.adapter.in.web.dto.CommunityResponse;
-import ru.nsu.community.adapter.in.web.dto.CreateCommunityRequest;
-import ru.nsu.community.adapter.in.web.dto.JoinResponse;
+import ru.nsu.community.adapter.in.web.dto.*;
 import ru.nsu.community.application.port.in.CommunityManagementUseCase;
 import ru.nsu.community.application.port.in.CommunityPageResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
@@ -44,9 +41,8 @@ public class CommunityController {
             @RequestParam(name = "cursor", required = false) String cursor,
             @AuthenticationPrincipal UUID userId
     ) {
-        String viewerId = userId == null ? null : userId.toString();
         CommunityPageResult page = communityManagementUseCase.getCommunities(
-                q, limit, communityCursorCodec.decode(cursor), viewerId
+                q, limit, communityCursorCodec.decode(cursor), userId
         );
         return CommunityPage.from(page.items(), communityCursorCodec.encode(page.nextCursor()));
     }
@@ -56,8 +52,8 @@ public class CommunityController {
             @PathVariable("id") UUID communityId,
             @AuthenticationPrincipal UUID userId
     ) {
-        CommunityDetails community = communityManagementUseCase.getCommunity(communityId, userId);
-        return ResponseEntity.ok().body(CommunityResponse.from(community));
+        CommunityDetails communityDetails = communityManagementUseCase.getCommunity(communityId, userId);
+        return ResponseEntity.ok().body(CommunityResponse.from(communityDetails));
     }
 
     @PostMapping("/{id}/join")
@@ -76,5 +72,20 @@ public class CommunityController {
     ) {
         communityManagementUseCase.leaveCommunity(communityId, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<CommunityResponse> editCommunity(
+            @PathVariable("id") UUID communityId,
+            @AuthenticationPrincipal UUID userId,
+            @Valid @RequestBody UpdateCommunityRequest request
+    ) {
+        CommunityDetails communityDetails = communityManagementUseCase.editCommunity(
+                communityId,
+                userId,
+                request.toChanges()
+        );
+
+        return ResponseEntity.ok().body(CommunityResponse.from(communityDetails));
     }
 }

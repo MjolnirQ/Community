@@ -28,7 +28,7 @@ public class CommentEntity {
     private PostEntity post;
 
     @Column(name = "author_id", nullable = false)
-    private String authorId;
+    private UUID authorId;
 
     @Column(nullable = false, length = 2000)
     private String text;

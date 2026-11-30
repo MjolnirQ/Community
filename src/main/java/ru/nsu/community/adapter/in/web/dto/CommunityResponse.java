@@ -11,7 +11,7 @@ import java.util.UUID;
 public record CommunityResponse(
         UUID id,
         String name,
-        @JsonProperty("owner_id") String ownerId,
+        @JsonProperty("owner_id") UUID ownerId,
         String visibility,
         @JsonProperty("posting_policy") String postingPolicy,
         @JsonProperty("member_count") int memberCount,

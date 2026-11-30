@@ -3,7 +3,9 @@ package ru.nsu.community.application.port;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.community.adapter.in.web.dto.UpdateCommunityRequest;
 import ru.nsu.community.application.port.in.*;
+import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityPreview;
 import ru.nsu.community.application.port.out.store.CommunityStore;
 import ru.nsu.community.application.port.out.store.MembershipStore;
@@ -27,10 +29,9 @@ public class CommunityService implements CommunityManagementUseCase {
     @Transactional
     public Community createCommunity(UUID userId, CreateCommunityCommand command) {
         String name = command.name();
-        String ownerId = userId.toString();
         communityStore.lockForCreation();
 
-        if (communityStore.countByOwnerId(ownerId) >= 10) {
+        if (communityStore.countByOwnerId(userId) >= 10) {
             throw new CommunityCreationException(CommunityCreationException.Reason.OWNER_LIMIT);
         }
         if (communityStore.existsByNameIgnoreCase(name)) {
@@ -42,13 +43,13 @@ public class CommunityService implements CommunityManagementUseCase {
                 : command.postingPolicy();
 
         Instant createdAt = Instant.now();
-        Community community = communityStore.save(new Community(null, name, ownerId, policy, createdAt));
-        membershipStore.save(new Membership(null, community.id(), ownerId, MembershipRole.OWNER, createdAt));
+        Community community = communityStore.save(new Community(null, name, userId, policy, createdAt));
+        membershipStore.save(new Membership(null, community.id(), userId, MembershipRole.OWNER, createdAt));
         return community;
     }
 
     @Override
-    public CommunityPageResult getCommunities(String q, int limit, CommunityCursor cursor, String viewerId) {
+    public CommunityPageResult getCommunities(String q, int limit, CommunityCursor cursor, UUID viewerId) {
         String afterName = cursor == null ? null : cursor.nameKey();
         UUID afterId = cursor == null ? null : cursor.id();
 
@@ -66,8 +67,7 @@ public class CommunityService implements CommunityManagementUseCase {
 
     @Override
     public CommunityDetails getCommunity(UUID communityId, UUID userId) {
-        String viewerId = userId == null ? null : userId.toString();
-        return communityStore.findDetailsById(communityId, viewerId).orElseThrow(
+        return communityStore.findDetailsById(communityId, userId).orElseThrow(
                 () -> new CommunityNotFoundException("Community not found")
         );
     }
@@ -77,24 +77,61 @@ public class CommunityService implements CommunityManagementUseCase {
     public boolean joinCommunity(UUID communityId, UUID userId) {
         Community community = ensureGetCommunity(communityId);
 
-        return membershipStore.addMemberIfAbsent(communityId, userId.toString());
+        return membershipStore.addMemberIfAbsent(communityId, userId);
     }
 
     @Override
     @Transactional
     public void leaveCommunity(UUID communityId, UUID userId) {
-        Community community = ensureGetCommunity(communityId);
+        ensureGetCommunity(communityId);
         Membership membership = ensureGetMembership(userId, communityId);
 
         if (!membership.canLeave()) {
             throw new MemberCantLeaveCommunityException("Owner can't leave his community");
         }
 
-        membershipStore.leaveCommunity(communityId, userId.toString());
+        membershipStore.leaveCommunity(communityId, userId);
     }
 
     @Override
+    @Transactional
+    public CommunityDetails editCommunity(UUID communityId, UUID userId, CommunityChanges changes) {
+        if (changes.name() != null) {
+            communityStore.lockForCreation();
+        }
+        CommunityDetails communityDetails = ensureGetCommunityDetails(communityId, userId);
+
+        if (!communityDetails.ownerId().equals(userId)) {
+            throw new CommunityOwnershipRequiredException("Community ownership required");
+        }
+
+        if (changes.name() != null
+                && !changes.name().equalsIgnoreCase(communityDetails.name())
+                && communityStore.existsByNameIgnoreCase(changes.name())) {
+            throw new CommunityCreationException(CommunityCreationException.Reason.NAME_TAKEN);
+        }
+
+        communityStore.update(communityId, changes);
+
+        return new CommunityDetails(
+                communityDetails.id(),
+                changes.name() == null ? communityDetails.name() : changes.name(),
+                communityDetails.ownerId(),
+                changes.postingPolicy() == null ? communityDetails.postingPolicy() : changes.postingPolicy(),
+                communityDetails.memberCount(),
+                communityDetails.myMembership()
+        );
+    }
+
+
+    @Override
     public void deleteCommunity(UUID userId, UUID communityId) {
+    }
+
+    private CommunityDetails ensureGetCommunityDetails(UUID communityId, UUID userId) {
+        return communityStore.findDetailsById(communityId, userId).orElseThrow(
+                () -> new CommunityNotFoundException("Community not found")
+        );
     }
 
     private Community ensureGetCommunity(UUID communityId) {

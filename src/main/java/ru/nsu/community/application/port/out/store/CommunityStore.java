@@ -1,5 +1,6 @@
 package ru.nsu.community.application.port.out.store;
 
+import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.application.port.out.CommunityPreview;
 import ru.nsu.community.domain.model.Community;
@@ -17,17 +18,20 @@ public interface CommunityStore {
             String q,
             String afterName,
             UUID afterId,
-            String viewerId,
+            UUID viewerId,
             int fetchSize
     );
 
+    void update(UUID communityId, CommunityChanges changes);
+
     Optional<Community> findById(UUID communityId);
 
-    Optional<CommunityDetails> findDetailsById(UUID communityId, String viewerId);
+    Optional<CommunityDetails> findDetailsById(UUID communityId, UUID viewerId);
 
     void deleteById(UUID communityId);
 
-    long countByOwnerId(String ownerId);
+    long countByOwnerId(UUID ownerId);
 
     boolean existsByNameIgnoreCase(String name);
+
 }

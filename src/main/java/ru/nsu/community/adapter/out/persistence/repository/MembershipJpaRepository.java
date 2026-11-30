@@ -20,11 +20,11 @@ public interface MembershipJpaRepository extends JpaRepository<MembershipEntity,
     int insertMemberIfAbsent(
             @Param("id") UUID id,
             @Param("communityId") UUID communityId,
-            @Param("userId") String userId,
+            @Param("userId") UUID userId,
             @Param("joinedAt") Instant joinedAt
     );
 
-    void deleteByCommunity_IdAndUserId(UUID communityId, String userId);
+    void deleteByCommunity_IdAndUserId(UUID communityId, UUID userId);
 
     @Query(value = """
             SELECT m.id, m.community_id AS "communityId", m.user_id AS "userId",
@@ -34,7 +34,7 @@ public interface MembershipJpaRepository extends JpaRepository<MembershipEntity,
             """, nativeQuery = true)
     Optional<MembershipRow> findMembership(
             @Param("communityId") UUID communityId,
-            @Param("userId") String userId
+            @Param("userId") UUID userId
     );
 
     interface MembershipRow {
@@ -42,7 +42,7 @@ public interface MembershipJpaRepository extends JpaRepository<MembershipEntity,
 
         UUID getCommunityId();
 
-        String getUserId();
+        UUID getUserId();
 
         String getRole();
 

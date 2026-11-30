@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import ru.nsu.community.domain.model.PostingPolicy;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -27,7 +29,7 @@ public class CommunityEntity {
     private String name;
 
     @Column(name = "owner_id", nullable = false)
-    private String ownerId;
+    private UUID ownerId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "posting_policy", nullable = false)

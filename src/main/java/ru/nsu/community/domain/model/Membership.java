@@ -6,7 +6,7 @@ import java.util.UUID;
 public record Membership(
         UUID id,
         UUID communityId,
-        String userId,
+        UUID userId,
         MembershipRole role,
         Instant joinedAt
 ) {

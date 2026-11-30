@@ -28,7 +28,7 @@ public class PostEntity {
     private CommunityEntity community;
 
     @Column(name = "author_id", nullable = false)
-    private String authorId;
+    private UUID authorId;
 
     private String text;
 

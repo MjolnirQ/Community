@@ -3,13 +3,15 @@ package ru.nsu.community.adapter.out.persistence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import ru.nsu.community.adapter.out.persistence.entity.CommunityEntity;
-import ru.nsu.community.adapter.out.persistence.entity.PostingPolicy;
 import ru.nsu.community.adapter.out.persistence.repository.CommunityJpaRepository;
+import ru.nsu.community.application.port.in.CommunityNotFoundException;
+import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.application.port.out.CommunityPreview;
 import ru.nsu.community.application.port.out.store.CommunityStore;
 import ru.nsu.community.domain.model.Community;
 import ru.nsu.community.domain.model.MembershipRole;
+import ru.nsu.community.domain.model.PostingPolicy;
 
 import java.util.List;
 import java.util.Locale;
@@ -33,7 +35,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
 
     @Override
     public List<CommunityPreview> findPreviews(
-            String q, String afterName, UUID afterId, String viewerId, int fetchSize
+            String q, String afterName, UUID afterId, UUID viewerId, int fetchSize
     ) {
         return jpaRepository.findPreviews(toLikePattern(q), afterName, afterId, viewerId, fetchSize)
                 .stream()
@@ -41,26 +43,22 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 .toList();
     }
 
-    private String toLikePattern(String q) {
-        if (q == null || q.isBlank()) {
-            return null;
+    @Override
+    public void update(UUID communityId, CommunityChanges changes) {
+        CommunityEntity community = jpaRepository.findById(communityId).orElseThrow(
+                () -> new CommunityNotFoundException("Community not found")
+        );
+
+        PostingPolicy newPolicy = changes.postingPolicy();
+        String newName = changes.name();
+
+        if (newPolicy != null) {
+            community.setPostingPolicy(newPolicy);
         }
 
-        return "%" + q.strip().toLowerCase(Locale.ROOT)
-                .replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_") + "%";
-    }
-
-    private CommunityPreview toPreview(CommunityJpaRepository.CommunityPreviewRow row) {
-        String role = row.getMyMembership();
-        return new CommunityPreview(
-                row.getId(),
-                row.getName(),
-                row.getNameKey(),
-                row.getMemberCount(),
-                role == null ? null : MembershipRole.valueOf(role)
-        );
+        if (newName != null) {
+            community.setName(newName);
+        }
     }
 
     @Override
@@ -69,7 +67,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
     }
 
     @Override
-    public Optional<CommunityDetails> findDetailsById(UUID communityId, String viewerId) {
+    public Optional<CommunityDetails> findDetailsById(UUID communityId, UUID viewerId) {
         return jpaRepository.findDetailsById(communityId, viewerId).map(this::toDetails);
     }
 
@@ -79,7 +77,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
     }
 
     @Override
-    public long countByOwnerId(String ownerId) {
+    public long countByOwnerId(UUID ownerId) {
         return jpaRepository.countByOwnerId(ownerId);
     }
 
@@ -93,7 +91,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 entity.getId(),
                 entity.getName(),
                 entity.getOwnerId(),
-                ru.nsu.community.domain.model.PostingPolicy.valueOf(entity.getPostingPolicy().name()),
+                entity.getPostingPolicy(),
                 entity.getCreatedAt()
         );
     }
@@ -103,7 +101,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 .id(community.id())
                 .name(community.name())
                 .ownerId(community.ownerId())
-                .postingPolicy(PostingPolicy.valueOf(community.postingPolicy().name()))
+                .postingPolicy(community.postingPolicy())
                 .createdAt(community.createdAt())
                 .build();
     }
@@ -114,9 +112,31 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 row.getId(),
                 row.getName(),
                 row.getOwnerId(),
-                ru.nsu.community.domain.model.PostingPolicy.valueOf(row.getPostingPolicy()),
+                PostingPolicy.valueOf(row.getPostingPolicy()),
                 row.getMemberCount(),
                 role == null ? null : MembershipRole.valueOf(role)
         );
+    }
+
+    private CommunityPreview toPreview(CommunityJpaRepository.CommunityPreviewRow row) {
+        String role = row.getMyMembership();
+        return new CommunityPreview(
+                row.getId(),
+                row.getName(),
+                row.getNameKey(),
+                row.getMemberCount(),
+                role == null ? null : MembershipRole.valueOf(role)
+        );
+    }
+
+    private String toLikePattern(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+
+        return "%" + q.strip().toLowerCase(Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_") + "%";
     }
 }

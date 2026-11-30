@@ -6,7 +6,7 @@ import java.util.UUID;
 public record Comment(
         UUID id,
         UUID postId,
-        String authorId,
+        UUID authorId,
         String text,
         Instant createdAt
 ) {}

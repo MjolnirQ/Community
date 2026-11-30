@@ -28,10 +28,4 @@ public class PostImageEntity {
 
     @Column(name = "object_key", nullable = false, unique = true)
     private String objectKey;
-
-    @Column(name = "content_type", nullable = false)
-    private String contentType;
-
-    @Column(name = "size_bytes", nullable = false)
-    private long sizeBytes;
 }

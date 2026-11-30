@@ -13,12 +13,18 @@ import ru.nsu.community.adapter.in.InvalidCursorException;
 import ru.nsu.community.adapter.in.web.dto.ApiErrorResponse;
 import ru.nsu.community.application.port.in.CommunityCreationException;
 import ru.nsu.community.application.port.in.CommunityNotFoundException;
+import ru.nsu.community.application.port.in.CommunityOwnershipRequiredException;
 import ru.nsu.community.application.port.in.MemberCantLeaveCommunityException;
 import ru.nsu.community.application.port.in.MembershipNotFoundException;
 
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(CommunityOwnershipRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleOwnershipRequired(HttpServletRequest request) {
+        return error(request, HttpStatus.FORBIDDEN, "FORBIDDEN", "Only the community owner can perform this action");
+    }
+
     @ExceptionHandler(CommunityNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleCommunityNotFound(HttpServletRequest request) {
         return error(request, HttpStatus.NOT_FOUND, "COMMUNITY_NOT_FOUND", "Community not found");

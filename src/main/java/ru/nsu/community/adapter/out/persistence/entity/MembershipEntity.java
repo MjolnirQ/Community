@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import ru.nsu.community.domain.model.MembershipRole;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -34,7 +36,7 @@ public class MembershipEntity {
     private CommunityEntity community;
 
     @Column(name = "user_id", nullable = false)
-    private String userId;
+    private UUID userId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

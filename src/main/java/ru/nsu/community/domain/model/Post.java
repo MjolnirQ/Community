@@ -6,7 +6,7 @@ import java.util.UUID;
 public record Post(
         UUID id,
         UUID communityId,
-        String authorId,
+        UUID authorId,
         String text,
         String catalogObjectId,
         Instant createdAt)

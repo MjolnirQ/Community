@@ -3,11 +3,11 @@ package ru.nsu.community.adapter.out.persistence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import ru.nsu.community.adapter.out.persistence.entity.MembershipEntity;
-import ru.nsu.community.adapter.out.persistence.entity.MembershipRole;
 import ru.nsu.community.adapter.out.persistence.repository.CommunityJpaRepository;
 import ru.nsu.community.adapter.out.persistence.repository.MembershipJpaRepository;
 import ru.nsu.community.application.port.out.store.MembershipStore;
 import ru.nsu.community.domain.model.Membership;
+import ru.nsu.community.domain.model.MembershipRole;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -25,7 +25,7 @@ public class MembershipPersistenceAdapter implements MembershipStore {
                 .id(membership.id())
                 .community(communityRepository.getReferenceById(membership.communityId()))
                 .userId(membership.userId())
-                .role(MembershipRole.valueOf(membership.role().name()))
+                .role(membership.role())
                 .joinedAt(membership.joinedAt())
                 .build());
     }
@@ -33,7 +33,7 @@ public class MembershipPersistenceAdapter implements MembershipStore {
     @Override
     public boolean addMemberIfAbsent(
             UUID communityId,
-            String userId
+            UUID userId
     ) {
         UUID id = UUID.randomUUID();
         Instant joinedAt = Instant.now();
@@ -46,13 +46,13 @@ public class MembershipPersistenceAdapter implements MembershipStore {
     }
 
     @Override
-    public void leaveCommunity(UUID communityId, String userId) {
+    public void leaveCommunity(UUID communityId, UUID userId) {
         membershipRepository.deleteByCommunity_IdAndUserId(communityId, userId);
     }
 
     @Override
     public Optional<Membership> findMembership(UUID communityId, UUID userId) {
-        return membershipRepository.findMembership(communityId, userId.toString()).map(this::toDomain);
+        return membershipRepository.findMembership(communityId, userId).map(this::toDomain);
     }
 
     private Membership toDomain(MembershipJpaRepository.MembershipRow row) {
@@ -60,7 +60,7 @@ public class MembershipPersistenceAdapter implements MembershipStore {
                 row.getId(),
                 row.getCommunityId(),
                 row.getUserId(),
-                ru.nsu.community.domain.model.MembershipRole.valueOf(row.getRole()),
+                MembershipRole.valueOf(row.getRole()),
                 row.getJoinedAt()
         );
     }

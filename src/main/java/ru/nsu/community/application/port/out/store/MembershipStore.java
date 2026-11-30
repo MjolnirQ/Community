@@ -7,9 +7,9 @@ import java.util.UUID;
 
 public interface MembershipStore {
     void save(Membership membership);
-    boolean addMemberIfAbsent(UUID communityId, String userId);
+    boolean addMemberIfAbsent(UUID communityId, UUID userId);
 
-    void leaveCommunity(UUID communityId, String userId);
+    void leaveCommunity(UUID communityId, UUID userId);
 
     Optional<Membership> findMembership(UUID communityId, UUID userId);
 }

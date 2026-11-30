@@ -17,7 +17,7 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
     @Query(value = "LOCK TABLE communities IN SHARE ROW EXCLUSIVE MODE", nativeQuery = true)
     void lockForCreation();
 
-    long countByOwnerId(String ownerId);
+    long countByOwnerId(UUID ownerId);
 
     boolean existsByNameIgnoreCase(String name);
 
@@ -36,14 +36,14 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
                    viewer.role AS "myMembership"
             FROM selected_communities c
             LEFT JOIN memberships viewer ON viewer.community_id = c.id
-                                        AND viewer.user_id = CAST(:viewerId AS text)
+                                        AND viewer.user_id = CAST(:viewerId AS uuid)
             ORDER BY c.name_key, c.id
             """, nativeQuery = true)
     List<CommunityPreviewRow> findPreviews(
             @Param("pattern") String pattern,
             @Param("afterName") String afterName,
             @Param("afterId") UUID afterId,
-            @Param("viewerId") String viewerId,
+            @Param("viewerId") UUID viewerId,
             @Param("fetchSize") int fetchSize
     );
 
@@ -53,12 +53,12 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
                    viewer.role AS "myMembership"
             FROM communities c
             LEFT JOIN memberships viewer ON viewer.community_id = c.id
-                                        AND viewer.user_id = CAST(:viewerId AS text)
+                                        AND viewer.user_id = CAST(:viewerId AS uuid)
             WHERE c.id = :communityId
             """, nativeQuery = true)
     Optional<CommunityDetailsRow> findDetailsById(
             @Param("communityId") UUID communityId,
-            @Param("viewerId") String viewerId
+            @Param("viewerId") UUID viewerId
     );
 
     interface CommunityDetailsRow {
@@ -66,7 +66,7 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
 
         String getName();
 
-        String getOwnerId();
+        UUID getOwnerId();
 
         String getPostingPolicy();
 
