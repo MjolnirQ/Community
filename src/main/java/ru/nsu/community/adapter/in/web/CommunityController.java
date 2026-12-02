@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import ru.nsu.community.adapter.in.web.dto.*;
+import ru.nsu.community.application.port.in.CommunityCursor;
 import ru.nsu.community.application.port.in.CommunityManagementUseCase;
 import ru.nsu.community.application.port.in.CommunityPageResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
@@ -42,7 +43,7 @@ public class CommunityController {
             @AuthenticationPrincipal UUID userId
     ) {
         CommunityPageResult page = communityManagementUseCase.getCommunities(
-                q, limit, communityCursorCodec.decode(cursor), userId
+                q, limit, (CommunityCursor) communityCursorCodec.decode(cursor), userId
         );
         return CommunityPage.from(page.items(), communityCursorCodec.encode(page.nextCursor()));
     }

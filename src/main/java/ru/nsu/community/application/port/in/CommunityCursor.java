@@ -5,4 +5,4 @@ import java.util.UUID;
 public record CommunityCursor(
         String nameKey,
         UUID id
-) {}
+) implements Cursor {}

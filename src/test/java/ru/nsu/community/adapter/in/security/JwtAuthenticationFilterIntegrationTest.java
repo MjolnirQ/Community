@@ -36,7 +36,7 @@ class JwtAuthenticationFilterIntegrationTest {
             String auth = exchange.getRequestHeaders().getFirst("Authorization");
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             boolean validService = "Bearer test-service-token".equals(auth);
-            boolean validUser = body.contains("\"valid-user-token\"");
+            boolean validUser = body.equals("{\"access_token\":\"valid-user-token\"}");
             String json = validUser ? "{\"active\":true,\"user_id\":\"" + expectedUserId + "\"}" : "{\"active\":false}";
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
