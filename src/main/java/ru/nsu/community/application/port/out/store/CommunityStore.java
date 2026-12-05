@@ -1,5 +1,7 @@
 package ru.nsu.community.application.port.out.store;
 
+import org.springframework.data.repository.query.Param;
+import ru.nsu.community.adapter.out.persistence.repository.CommunityJpaRepository;
 import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.application.port.out.CommunityPreview;
@@ -16,6 +18,14 @@ public interface CommunityStore {
 
     List<CommunityPreview> findPreviews(
             String q,
+            String afterName,
+            UUID afterId,
+            UUID viewerId,
+            int fetchSize
+    );
+
+    List<CommunityPreview> findCommunityPreviewsByMemberId(
+            UUID memberId,
             String afterName,
             UUID afterId,
             UUID viewerId,

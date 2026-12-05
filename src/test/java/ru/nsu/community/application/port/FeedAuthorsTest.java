@@ -1,7 +1,7 @@
 package ru.nsu.community.application.port;
 
 import org.junit.jupiter.api.Test;
-import ru.nsu.community.application.port.in.FeedCursor;
+import ru.nsu.community.application.port.in.PostCursor;
 import ru.nsu.community.application.port.out.PostPreview;
 import ru.nsu.community.application.port.out.UserPreview;
 import ru.nsu.community.application.port.out.UserServicePort;
@@ -30,7 +30,7 @@ class FeedAuthorsTest {
         var first = post(sharedAuthor);
         var second = post(sharedAuthor);
         var extra = post(extraAuthor);
-        var cursor = new FeedCursor(Instant.now(), Instant.now(), UUID.randomUUID());
+        var cursor = new PostCursor(Instant.now(), Instant.now(), UUID.randomUUID());
         when(store.findPreviews(null, Set.of(), cursor.snapshotTime(),
                 cursor.afterCreatedAt(), cursor.afterId(), 3)).thenReturn(List.of(first, second, extra));
         when(users.getUserPreviews(Set.of(sharedAuthor)))

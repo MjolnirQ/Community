@@ -17,7 +17,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FeedController {
     private final FeedManagementUseCase feedManagementUseCase;
-    private final FeedCursorCodec feedCursorCodec;
+    private final PostCursorCodec postCursorCodec;
 
     @GetMapping
     public FeedPage getFeed(
@@ -28,8 +28,8 @@ public class FeedController {
     ) {
         String accessToken = viewerId == null ? null : authorization.substring(7);
         FeedPageResult page = feedManagementUseCase.getFeed(
-                limit, feedCursorCodec.decode(cursor), viewerId, accessToken
+                limit, postCursorCodec.decode(cursor), viewerId, accessToken
         );
-        return FeedPage.from(page.items(), page.authors(), feedCursorCodec.encode(page.nextCursor()));
+        return FeedPage.from(page.items(), page.authors(), postCursorCodec.encode(page.nextCursor()));
     }
 }

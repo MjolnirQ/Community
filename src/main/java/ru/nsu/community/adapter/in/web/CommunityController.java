@@ -4,14 +4,21 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.apache.tomcat.util.http.parser.Authorization;
+import org.osgi.annotation.bundle.Headers;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.adapter.in.web.dto.*;
 import ru.nsu.community.application.port.in.CommunityCursor;
 import ru.nsu.community.application.port.in.CommunityManagementUseCase;
 import ru.nsu.community.application.port.in.CommunityPageResult;
+import ru.nsu.community.application.port.in.FeedPageResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.domain.model.Community;
 
@@ -19,13 +26,14 @@ import java.net.URI;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/communities")
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class CommunityController {
     private final CommunityManagementUseCase communityManagementUseCase;
     private final CommunityCursorCodec communityCursorCodec;
+    private final PostCursorCodec postCursorCodec;
 
-    @PostMapping
+    @PostMapping("/communities")
     public ResponseEntity<CommunityResponse> createCommunity(
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody CreateCommunityRequest request
@@ -35,7 +43,7 @@ public class CommunityController {
         return ResponseEntity.created(location).body(CommunityResponse.forCreatedCommunity(community));
     }
 
-    @GetMapping
+    @GetMapping("/communities")
     public CommunityPage getCommunities(
             @RequestParam(name = "q", required = false) String q,
             @RequestParam(name = "limit", defaultValue = "20") @Min(1) @Max(20) int limit,
@@ -43,12 +51,28 @@ public class CommunityController {
             @AuthenticationPrincipal UUID userId
     ) {
         CommunityPageResult page = communityManagementUseCase.getCommunities(
-                q, limit, (CommunityCursor) communityCursorCodec.decode(cursor), userId
+                q, limit, communityCursorCodec.decode(cursor), userId
         );
         return CommunityPage.from(page.items(), communityCursorCodec.encode(page.nextCursor()));
     }
 
-    @GetMapping("/{id}")
+
+    @GetMapping("/users/{id}/communities")
+    public CommunityPage getCommunitiesByMember(
+            @PathVariable("id") UUID memberId,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(name = "limit", defaultValue = "20") @Min(1) @Max(20) int limit,
+            @RequestParam(name = "cursor", required = false) String cursor,
+            @AuthenticationPrincipal UUID viewerId
+    ) {
+        String accessToken = viewerId == null ? null : authorization.substring(7);
+        CommunityPageResult page = communityManagementUseCase.getCommunitiesByMember(
+                limit, communityCursorCodec.decode(cursor), viewerId, memberId, accessToken
+        );
+        return CommunityPage.from(page.items(), communityCursorCodec.encode(page.nextCursor()));
+    }
+
+    @GetMapping("/communities/{id}")
     public ResponseEntity<CommunityResponse> getCommunityDetails(
             @PathVariable("id") UUID communityId,
             @AuthenticationPrincipal UUID userId
@@ -57,7 +81,7 @@ public class CommunityController {
         return ResponseEntity.ok().body(CommunityResponse.from(communityDetails));
     }
 
-    @PostMapping("/{id}/join")
+    @PostMapping("/communities/{id}/join")
     public ResponseEntity<JoinResponse> joinCommunity(
             @PathVariable("id") UUID communityId,
             @AuthenticationPrincipal UUID userId
@@ -66,7 +90,7 @@ public class CommunityController {
         return ResponseEntity.ok(new JoinResponse(joined));
     }
 
-    @DeleteMapping("/{id}/membership")
+    @DeleteMapping("/communities/{id}/membership")
     public ResponseEntity<Void> leaveCommunity(
             @PathVariable("id") UUID communityId,
             @AuthenticationPrincipal UUID userId
@@ -75,7 +99,7 @@ public class CommunityController {
         return ResponseEntity.noContent().build();
     }
 
-    @PatchMapping("/{id}")
+    @PatchMapping("/communities/{id}")
     public ResponseEntity<CommunityResponse> editCommunity(
             @PathVariable("id") UUID communityId,
             @AuthenticationPrincipal UUID userId,
@@ -88,5 +112,29 @@ public class CommunityController {
         );
 
         return ResponseEntity.ok().body(CommunityResponse.from(communityDetails));
+    }
+
+    @GetMapping("/communities/{id}/posts")
+    public FeedPage getCommunityPosts(
+            @PathVariable("id") UUID communityId,
+            @RequestParam(name = "limit", defaultValue = "20") @Min(1) @Max(20) int limit,
+            @RequestParam(name = "cursor", required = false) String cursor
+    ) {
+        FeedPageResult page = communityManagementUseCase.getCommunityPosts(
+                communityId, limit, postCursorCodec.decode(cursor)
+        );
+        return FeedPage.from(page.items(), page.authors(), postCursorCodec.encode(page.nextCursor()));
+    }
+
+    @PostMapping(value = "/communities/{id}/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<PostResponse> createPost(
+            @PathVariable("id") UUID communityId,
+            @AuthenticationPrincipal UUID userId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestParam(name = "text", required = false) String text,
+            @RequestParam(name = "image", required = false) MultipartFile image,
+            @RequestParam(name = "catalog_object_id", required = false) String catalogObjectId
+    ) {
+        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
     }
 }

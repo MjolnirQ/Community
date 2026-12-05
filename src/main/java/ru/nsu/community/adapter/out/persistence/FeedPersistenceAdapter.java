@@ -3,6 +3,7 @@ package ru.nsu.community.adapter.out.persistence;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import ru.nsu.community.adapter.out.persistence.repository.FeedJpaRepository;
+import ru.nsu.community.adapter.out.persistence.repository.PostPreviewRow;
 import ru.nsu.community.application.port.out.PostPreview;
 import ru.nsu.community.application.port.out.store.FeedStore;
 
@@ -35,7 +36,7 @@ public class FeedPersistenceAdapter implements FeedStore {
         ).stream().map(this::toPreview).toList();
     }
 
-    private PostPreview toPreview(FeedJpaRepository.PostPreviewRow row) {
+    private PostPreview toPreview(PostPreviewRow row) {
         return new PostPreview(
                 row.getId(),
                 row.getCommunityId(),

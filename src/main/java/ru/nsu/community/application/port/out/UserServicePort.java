@@ -8,7 +8,7 @@ public interface UserServicePort {
 
     Map<UUID, UserPreview> getUserPreviews(Set<UUID> userIds);
 
-    boolean canViewCommunities(UUID viewerId, UUID profileOwnerId);
+    boolean canViewCommunities(UUID profileOwnerId, String accessToken);
 
     Set<UUID> getBlockedUserIds(UUID userId, String accessToken);
 }

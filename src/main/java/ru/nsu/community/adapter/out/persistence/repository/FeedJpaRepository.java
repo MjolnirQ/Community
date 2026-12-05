@@ -45,21 +45,4 @@ public interface FeedJpaRepository extends JpaRepository<PostEntity, UUID> {
             @Param("fetchSize") int fetchSize
     );
 
-    interface PostPreviewRow {
-        UUID getId();
-
-        UUID getCommunityId();
-
-        UUID getAuthorId();
-
-        String getText();
-
-        String getCatalogObjectId();
-
-        Instant getCreatedAt();
-
-        String getImageObjectKey();
-
-        long getCommentCount();
-    }
 }

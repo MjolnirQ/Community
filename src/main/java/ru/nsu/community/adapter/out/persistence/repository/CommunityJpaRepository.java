@@ -39,8 +39,40 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
                                         AND viewer.user_id = CAST(:viewerId AS uuid)
             ORDER BY c.name_key, c.id
             """, nativeQuery = true)
-    List<CommunityPreviewRow> findPreviews(
+    List<CommunityPreviewRow> findCommunityPreviews(
             @Param("pattern") String pattern,
+            @Param("afterName") String afterName,
+            @Param("afterId") UUID afterId,
+            @Param("viewerId") UUID viewerId,
+            @Param("fetchSize") int fetchSize
+    );
+
+    @Query(value = """
+        WITH selected_communities AS (
+            SELECT c.id, c.name, lower(c.name) AS name_key
+            FROM communities c
+            WHERE EXISTS (
+                SELECT 1
+                FROM memberships membership
+                WHERE membership.community_id = c.id
+                  AND membership.user_id = :memberId
+            )
+              AND (CAST(:afterId AS uuid) IS NULL OR
+                   (lower(c.name), c.id) >
+                   (CAST(:afterName AS text), CAST(:afterId AS uuid)))
+            ORDER BY name_key, c.id
+            LIMIT :fetchSize
+        )
+        SELECT c.id, c.name, c.name_key AS "nameKey",
+               (SELECT count(*) FROM memberships m WHERE m.community_id = c.id) AS "memberCount",
+               viewer.role AS "myMembership"
+        FROM selected_communities c
+        LEFT JOIN memberships viewer ON viewer.community_id = c.id
+                                    AND viewer.user_id = CAST(:viewerId AS uuid)
+        ORDER BY c.name_key, c.id
+        """, nativeQuery = true)
+    List<CommunityPreviewRow> findCommunityPreviewsByMemberId(
+            @Param("memberId") UUID memberId,
             @Param("afterName") String afterName,
             @Param("afterId") UUID afterId,
             @Param("viewerId") UUID viewerId,

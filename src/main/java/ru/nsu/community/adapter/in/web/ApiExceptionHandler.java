@@ -17,10 +17,45 @@ import ru.nsu.community.application.port.in.CommunityNotFoundException;
 import ru.nsu.community.application.port.in.CommunityOwnershipRequiredException;
 import ru.nsu.community.application.port.in.MemberCantLeaveCommunityException;
 import ru.nsu.community.application.port.in.MembershipNotFoundException;
+import ru.nsu.community.application.port.in.UserCommunitiesAccessDeniedException;
+import ru.nsu.community.adapter.out.user.UserNotFoundException;
+import ru.nsu.community.application.port.in.PostCreationException;
+import ru.nsu.community.application.port.in.PostCreationLimitExceededException;
 
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler({UserCommunitiesAccessDeniedException.class, UserNotFoundException.class})
+    public ResponseEntity<ApiErrorResponse> handleUserCommunitiesNotFound(HttpServletRequest request) {
+        return error(request, HttpStatus.NOT_FOUND, "NOT_FOUND", "User communities are not available");
+    }
+
+    @ExceptionHandler(PostCreationException.class)
+    public ResponseEntity<ApiErrorResponse> handlePostCreation(
+            PostCreationException exception, HttpServletRequest request
+    ) {
+        return switch (exception.reason()) {
+            case POSTING_FORBIDDEN -> error(request, HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Membership and permission to publish are required");
+            case TEXT_TOO_LONG -> error(request, HttpStatus.BAD_REQUEST, "POST_TEXT_TOO_LONG",
+                    "Post text must not exceed 10000 characters");
+            case EMPTY_CONTENT -> error(request, HttpStatus.BAD_REQUEST, "POST_CONTENT_REQUIRED",
+                    "A post requires nonblank text or an image");
+            case INVALID_CATALOG_OBJECT_ID -> error(request, HttpStatus.BAD_REQUEST, "INVALID_CATALOG_OBJECT_ID",
+                    "Catalog object ID must be a positive integer");
+            case CATALOG_OBJECT_UNAVAILABLE -> error(request, HttpStatus.BAD_REQUEST, "CATALOG_OBJECT_UNAVAILABLE",
+                    "Catalog object does not exist or is not published");
+            case IDEMPOTENCY_CONFLICT -> error(request, HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT",
+                    "Idempotency key was already used with a different request");
+        };
+    }
+
+    @ExceptionHandler(PostCreationLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handlePostCreationLimit(HttpServletRequest request) {
+        return error(request, HttpStatus.TOO_MANY_REQUESTS, "POST_CREATION_LIMIT_EXCEEDED",
+                "A user can create at most 10 posts per hour");
+    }
+
     @ExceptionHandler(RestClientException.class)
     public ResponseEntity<ApiErrorResponse> handleDependencyUnavailable(HttpServletRequest request) {
         return error(request, HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",

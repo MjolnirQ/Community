@@ -22,7 +22,7 @@ public class FeedService implements FeedManagementUseCase {
     private final UserServicePort userServicePort;
 
     @Override
-    public FeedPageResult getFeed(int limit, FeedCursor cursor, UUID viewerId, String accessToken) {
+    public FeedPageResult getFeed(int limit, PostCursor cursor, UUID viewerId, String accessToken) {
         Instant snapshotTime = cursor == null ? Instant.now() : cursor.snapshotTime();
         Instant afterCreatedAt = cursor == null ? null : cursor.afterCreatedAt();
         UUID afterId = cursor == null ? null : cursor.afterId();
@@ -31,11 +31,11 @@ public class FeedService implements FeedManagementUseCase {
 
         List<PostPreview> items = feedStore.findPreviews(viewerId, blockedUsers, snapshotTime, afterCreatedAt, afterId, limit + 1);
 
-        FeedCursor lastCursor = null;
+        PostCursor lastCursor = null;
         if (items.size() > limit) {
             items = items.subList(0, limit);
             PostPreview lastPreview = items.getLast();
-            lastCursor = new FeedCursor(snapshotTime, lastPreview.createdAt(), lastPreview.id());
+            lastCursor = new PostCursor(snapshotTime, lastPreview.createdAt(), lastPreview.id());
         }
 
         Set<UUID> authorIds = items.stream().map(PostPreview::authorId).collect(Collectors.toSet());

@@ -4,18 +4,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import ru.nsu.community.adapter.out.user.dto.IntrospectionRequest;
-import ru.nsu.community.adapter.out.user.dto.IntrospectionResponse;
-import ru.nsu.community.adapter.out.user.dto.UserPreviewsResponse;
-import ru.nsu.community.adapter.out.user.dto.BlockedUserIdsResponse;
+import ru.nsu.community.adapter.out.user.dto.*;
 import ru.nsu.community.application.port.out.UserServicePort;
 import ru.nsu.community.application.port.out.UserPreview;
 
-import java.util.Map;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -46,8 +39,41 @@ public class UserServiceClient implements UserServicePort {
     }
 
     @Override
-    public boolean canViewCommunities(UUID viewerId, UUID profileOwnerId) {
-        return false;
+    public boolean canViewCommunities(UUID profileOwnerId, String accessToken) {
+        if (profileOwnerId == null) {
+            throw new IllegalArgumentException("User access check request requires not null owner_id");
+        }
+
+        UserAccessCheckRequest request = new UserAccessCheckRequest(
+                accessToken,
+                List.of(new UserAccessCheckRequest.Check(profileOwnerId, "communities"))
+        );
+
+        UserAccessCheckResponse response = userServiceRestClient.post()
+                .uri("/internal/users/access-check")
+                .body(request)
+                .retrieve()
+                .body(UserAccessCheckResponse.class);
+
+        if (response == null || response.items() == null) {
+            throw new RestClientException("User Service returned an invalid access-check response");
+        }
+
+        List<UserAccessCheckResponse.Item> items = response.items();
+
+        if (items.size() != 1
+                || items.getFirst() == null
+                || !profileOwnerId.equals(items.getFirst().ownerId())
+                || !"communities".equals(items.getFirst().section())) {
+            throw new RestClientException("User Service returned an invalid access-check response");
+        }
+
+        UserAccessCheckResponse.Item item = items.getFirst();
+        if (!item.exists()) {
+            throw new UserNotFoundException("Profile owner not found");
+        }
+
+        return item.allowed();
     }
 
     @Override

@@ -37,7 +37,15 @@ public class CommunityPersistenceAdapter implements CommunityStore {
     public List<CommunityPreview> findPreviews(
             String q, String afterName, UUID afterId, UUID viewerId, int fetchSize
     ) {
-        return jpaRepository.findPreviews(toLikePattern(q), afterName, afterId, viewerId, fetchSize)
+        return jpaRepository.findCommunityPreviews(toLikePattern(q), afterName, afterId, viewerId, fetchSize)
+                .stream()
+                .map(this::toPreview)
+                .toList();
+    }
+
+    @Override
+    public List<CommunityPreview> findCommunityPreviewsByMemberId(UUID memberId, String afterName, UUID afterId, UUID viewerId, int fetchSize) {
+        return jpaRepository.findCommunityPreviewsByMemberId(memberId, afterName, afterId, viewerId, fetchSize)
                 .stream()
                 .map(this::toPreview)
                 .toList();

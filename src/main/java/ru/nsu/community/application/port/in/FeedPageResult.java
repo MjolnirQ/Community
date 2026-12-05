@@ -9,6 +9,6 @@ import java.util.UUID;
 
 public record FeedPageResult(
         List<PostPreview> items,
-        FeedCursor nextCursor,
+        PostCursor nextCursor,
         Map<UUID, UserPreview> authors
 ) {}
