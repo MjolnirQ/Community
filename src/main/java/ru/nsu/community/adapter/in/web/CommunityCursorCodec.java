@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import ru.nsu.community.adapter.in.InvalidCursorException;
 import ru.nsu.community.application.port.in.CommunityCursor;
-import ru.nsu.community.application.port.in.Cursor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import java.util.Base64;

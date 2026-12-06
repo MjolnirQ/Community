@@ -20,6 +20,11 @@ public class PostCreationEventPersistenceAdapter implements PostCreationEventSto
     }
 
     @Override
+    public void lockByAuthorId(UUID authorId) {
+        jpaRepository.lockByAuthorId(authorId);
+    }
+
+    @Override
     public void save(UUID authorId, Instant createdAt) {
         jpaRepository.save(PostCreationEventEntity.builder()
                 .authorId(authorId)

@@ -18,6 +18,7 @@ import java.util.UUID;
 public class FeedController {
     private final FeedManagementUseCase feedManagementUseCase;
     private final PostCursorCodec postCursorCodec;
+    private final PostResponseMapper mapper;
 
     @GetMapping
     public FeedPage getFeed(
@@ -30,6 +31,6 @@ public class FeedController {
         FeedPageResult page = feedManagementUseCase.getFeed(
                 limit, postCursorCodec.decode(cursor), viewerId, accessToken
         );
-        return FeedPage.from(page.items(), page.authors(), postCursorCodec.encode(page.nextCursor()));
+        return mapper.toFeedPage(page);
     }
 }

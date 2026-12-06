@@ -15,5 +15,24 @@ services:
       timeout: 3s
       retries: 12
 
+  s3garage:
+    image: dxflrs/garage:v2.6.0
+    command: [ "/garage", "server", "--single-node", "--default-bucket" ]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_DEFAULT_ACCESS_KEY: ${AWS_ACCESS_KEY_ID}
+      GARAGE_DEFAULT_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
+      GARAGE_DEFAULT_BUCKET: community-images
+    ports:
+      - "127.0.0.1:3900:3900"
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - community_garage_meta:/var/lib/garage/meta
+      - community_garage_data:/var/lib/garage/data
+
+
 volumes:
   community_pgdata:
+  community_garage_meta:
+  community_garage_data:
+

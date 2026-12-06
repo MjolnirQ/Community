@@ -1,7 +1,5 @@
 package ru.nsu.community.application.port.out.store;
 
-import org.springframework.data.repository.query.Param;
-import ru.nsu.community.adapter.out.persistence.repository.CommunityJpaRepository;
 import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.application.port.out.CommunityPreview;

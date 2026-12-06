@@ -10,8 +10,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import ru.nsu.community.adapter.out.Image.InvalidPostImageException;
 import ru.nsu.community.adapter.in.InvalidCursorException;
 import ru.nsu.community.adapter.in.web.dto.ApiErrorResponse;
+import ru.nsu.community.adapter.out.s3.ImageStorageException;
 import ru.nsu.community.application.port.in.CommunityCreationException;
 import ru.nsu.community.application.port.in.CommunityNotFoundException;
 import ru.nsu.community.application.port.in.CommunityOwnershipRequiredException;
@@ -21,10 +24,38 @@ import ru.nsu.community.application.port.in.UserCommunitiesAccessDeniedException
 import ru.nsu.community.adapter.out.user.UserNotFoundException;
 import ru.nsu.community.application.port.in.PostCreationException;
 import ru.nsu.community.application.port.in.PostCreationLimitExceededException;
+import ru.nsu.community.application.port.in.CommunityOperationException;
 
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleUploadSizeExceeded(HttpServletRequest request) {
+        return error(request, HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE",
+                "Multipart file or request exceeds the size limit");
+    }
+
+    @ExceptionHandler(InvalidPostImageException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidPostImage(
+            InvalidPostImageException exception, HttpServletRequest request
+    ) {
+        return error(request, HttpStatus.BAD_REQUEST, "INVALID_POST_IMAGE", exception.getMessage());
+    }
+
+    @ExceptionHandler(CommunityOperationException.class)
+    public ResponseEntity<ApiErrorResponse> handleCommunityOperation(HttpServletRequest request) {
+        return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR",
+                "An internal server error occurred");
+    }
+
+    @ExceptionHandler(ImageStorageException.class)
+    public ResponseEntity<ApiErrorResponse> handleImageStorage(
+            HttpServletRequest request
+    ) {
+        return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR",
+                "Failed to store post image");
+    }
+
     @ExceptionHandler({UserCommunitiesAccessDeniedException.class, UserNotFoundException.class})
     public ResponseEntity<ApiErrorResponse> handleUserCommunitiesNotFound(HttpServletRequest request) {
         return error(request, HttpStatus.NOT_FOUND, "NOT_FOUND", "User communities are not available");

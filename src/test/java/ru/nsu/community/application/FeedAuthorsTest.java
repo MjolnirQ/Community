@@ -1,4 +1,4 @@
-package ru.nsu.community.application.port;
+package ru.nsu.community.application;
 
 import org.junit.jupiter.api.Test;
 import ru.nsu.community.application.port.in.PostCursor;
@@ -7,6 +7,7 @@ import ru.nsu.community.application.port.out.UserPreview;
 import ru.nsu.community.application.port.out.UserServicePort;
 import ru.nsu.community.application.port.out.store.FeedStore;
 import ru.nsu.community.adapter.in.web.dto.FeedPage;
+import ru.nsu.community.application.service.FeedService;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;

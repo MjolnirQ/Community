@@ -1,10 +1,6 @@
 package ru.nsu.community.application.port.in;
 
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.PathVariable;
-import ru.nsu.community.adapter.in.web.dto.CommunityPage;
-import ru.nsu.community.adapter.in.web.dto.CommunityResponse;
-import ru.nsu.community.adapter.in.web.dto.UpdateCommunityRequest;
+import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.application.port.out.CommunityChanges;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.domain.model.Community;
@@ -13,6 +9,15 @@ import java.util.UUID;
 
 public interface CommunityManagementUseCase {
     FeedPageResult getCommunityPosts(UUID communityId, int limit, PostCursor cursor);
+
+    PostResult createPost(
+            UUID communityId,
+            UUID userId,
+            String idempotencyKey,
+            String text,
+            MultipartFile image,
+            String catalogObjectId
+    );
 
     Community createCommunity(UUID userId, CreateCommunityCommand command);
 

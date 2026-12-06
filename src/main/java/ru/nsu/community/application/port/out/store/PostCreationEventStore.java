@@ -6,5 +6,7 @@ import java.util.UUID;
 public interface PostCreationEventStore {
     long countByAuthorIdAndCreatedAtAfter(UUID authorId, Instant since);
 
+    void lockByAuthorId(UUID authorId);
+
     void save(UUID authorId, Instant createdAt);
 }

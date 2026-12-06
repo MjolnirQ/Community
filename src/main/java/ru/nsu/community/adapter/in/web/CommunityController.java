@@ -4,21 +4,17 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
-import org.apache.tomcat.util.http.parser.Authorization;
-import org.osgi.annotation.bundle.Headers;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.adapter.in.web.dto.*;
-import ru.nsu.community.application.port.in.CommunityCursor;
 import ru.nsu.community.application.port.in.CommunityManagementUseCase;
 import ru.nsu.community.application.port.in.CommunityPageResult;
 import ru.nsu.community.application.port.in.FeedPageResult;
+import ru.nsu.community.application.port.in.PostResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.domain.model.Community;
 
@@ -32,6 +28,7 @@ public class CommunityController {
     private final CommunityManagementUseCase communityManagementUseCase;
     private final CommunityCursorCodec communityCursorCodec;
     private final PostCursorCodec postCursorCodec;
+    private final PostResponseMapper mapper;
 
     @PostMapping("/communities")
     public ResponseEntity<CommunityResponse> createCommunity(
@@ -123,7 +120,8 @@ public class CommunityController {
         FeedPageResult page = communityManagementUseCase.getCommunityPosts(
                 communityId, limit, postCursorCodec.decode(cursor)
         );
-        return FeedPage.from(page.items(), page.authors(), postCursorCodec.encode(page.nextCursor()));
+
+        return mapper.toFeedPage(page);
     }
 
     @PostMapping(value = "/communities/{id}/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -135,6 +133,10 @@ public class CommunityController {
             @RequestParam(name = "image", required = false) MultipartFile image,
             @RequestParam(name = "catalog_object_id", required = false) String catalogObjectId
     ) {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+        PostResult result = communityManagementUseCase.createPost(
+                communityId, userId, idempotencyKey, text, image, catalogObjectId
+        );
+        URI location = URI.create("/api/v1/posts/" + result.post().id());
+        return ResponseEntity.created(location).body(mapper.toPostResponse(result));
     }
 }

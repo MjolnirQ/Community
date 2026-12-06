@@ -1,16 +1,14 @@
-package ru.nsu.community.application.port;
+package ru.nsu.community.application.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.application.port.out.*;
-import ru.nsu.community.application.port.out.store.CommunityStore;
-import ru.nsu.community.application.port.out.store.IdempotencyKeyStore;
-import ru.nsu.community.application.port.out.store.PostStore;
-import ru.nsu.community.application.port.out.store.PostCreationEventStore;
-import ru.nsu.community.application.port.out.store.MembershipStore;
+import ru.nsu.community.application.port.out.store.*;
 
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -37,6 +35,8 @@ public class CommunityService implements CommunityManagementUseCase {
     private final IdempotencyKeyStore keyStore;
     private final UserServicePort userServicePort;
     private final CatalogServicePort catalogServicePort;
+    private final ImageValidationPort imageValidationPort;
+    private final S3StoragePort s3StoragePort;
 
     @Override
     @Transactional(readOnly = true)
@@ -57,8 +57,15 @@ public class CommunityService implements CommunityManagementUseCase {
             nextCursor = new PostCursor(snapshotTime, last.createdAt(), last.id());
         }
 
-        var authorIds = items.stream().map(PostPreview::authorId).collect(Collectors.toSet());
-        return new FeedPageResult(items, nextCursor, userServicePort.getUserPreviews(authorIds));
+        Set<UUID> authorIds = items.stream().map(PostPreview::authorId).collect(Collectors.toSet());
+        Set<Integer> objectIds = items.stream()
+                .map(PostPreview::catalogObjectId)
+                .filter(Objects::nonNull)
+                .map(Integer::valueOf)
+                .collect(Collectors.toSet());
+        Map<UUID, UserPreview> authors = userServicePort.getUserPreviews(authorIds);
+        Map<Integer, CatalogObjectPreview> catalogObjects = catalogServicePort.resolveObjects(objectIds);
+        return new FeedPageResult(items, nextCursor, authors, catalogObjects);
     }
 
     @Override
@@ -211,38 +218,94 @@ public class CommunityService implements CommunityManagementUseCase {
         );
     }
 
+    @Override
     @Transactional
-    public Post createPost(
+    public PostResult createPost(
             UUID communityId,
             UUID userId,
             String idempotencyKey,
             String text,
             MultipartFile image,
             String catalogObjectId
-    ) throws IOException, NoSuchAlgorithmException {
+    ) {
+        postCreationEventStore.lockByAuthorId(userId);
+
         Optional<IdempotencyKey> existingKey = keyStore.findByUserIdAndKey(userId, idempotencyKey);
+        String requestHash = calculateRequestHash(communityId, text, catalogObjectId, image);
 
         if (existingKey.isPresent()) {
             IdempotencyKey saved = existingKey.get();
-            String requestHash = calculateRequestHash(communityId, text, catalogObjectId, image);
 
             if (!saved.requestHash().equals(requestHash)) {
                 throw new PostCreationException(PostCreationException.Reason.IDEMPOTENCY_CONFLICT);
             }
 
-            return saved.post();
+            Post post = saved.post();
+            PostPreview preview = postStore.findPreviewById(post.id()).orElseThrow(
+                    () -> new IllegalStateException("Idempotency key references a missing post")
+            );
+            return toPostResult(post, preview.imageObjectKey(),
+                    ensureGetObject(post.catalogObjectId()), preview.commentCount());
         }
 
-        if ((text == null || text.isBlank()) && (image == null || image.isEmpty())) {
+        if ((text == null || text.isBlank()) && image == null) {
             throw new PostCreationException(PostCreationException.Reason.EMPTY_CONTENT);
         }
 
-        //TODO: проверка изображений и сохранение в S3
+        String contentType = ensureCreatePost(communityId, userId, text, image);
+        Map<Integer, CatalogObjectPreview> objectPreviewMap = ensureGetObject(catalogObjectId);
 
-        return new Post(null, null, null, null, null, null);
+        String imageObjectKey = null;
+
+        if (image != null) {
+            imageObjectKey = "posts/" + UUID.randomUUID();
+
+            try (InputStream inputStream = image.getInputStream()) {
+                s3StoragePort.upload(imageObjectKey, inputStream, image.getSize(), contentType);
+                deleteImageOnRollback(imageObjectKey);
+            } catch (IOException exception) {
+                throw new CommunityOperationException("Failed to read post image", exception);
+            }
+        }
+
+        Instant createdAt  = Instant.now();
+        Post savedPost = postStore.save(new Post(
+                null,
+                communityId,
+                userId,
+                text,
+                catalogObjectId,
+                createdAt
+        ));
+
+        if (imageObjectKey != null) {
+            postStore.saveImage(savedPost.id(), imageObjectKey);
+        }
+
+        postCreationEventStore.save(userId, createdAt);
+
+        keyStore.save(new IdempotencyKey(userId, idempotencyKey, requestHash, savedPost, createdAt));
+
+        return toPostResult(savedPost, imageObjectKey, objectPreviewMap, 0);
     }
 
-    private void ensureCreatePost(UUID communityId, UUID userId, String postText, String catalogObjectId) {
+    private PostResult toPostResult(
+            Post post, String imageObjectKey,
+            Map<Integer, CatalogObjectPreview> catalogObjects, long commentCount
+    ) {
+        UserPreview author = userServicePort.getUserPreviews(Set.of(post.authorId())).get(post.authorId());
+        CatalogObjectPreview catalogObject = post.catalogObjectId() == null
+                ? null
+                : catalogObjects.get(Integer.valueOf(post.catalogObjectId()));
+        return new PostResult(post, author, imageObjectKey, catalogObject, commentCount);
+    }
+
+    private String ensureCreatePost(
+            UUID communityId,
+            UUID userId,
+            String postText,
+            MultipartFile image
+    ) {
         Community community = ensureGetCommunity(communityId);
         Membership membership = membershipStore.findMembership(communityId, userId).orElseThrow(
                 () -> new PostCreationException(PostCreationException.Reason.POSTING_FORBIDDEN)
@@ -264,22 +327,53 @@ public class CommunityService implements CommunityManagementUseCase {
             throw new PostCreationLimitExceededException();
         }
 
-        if (catalogObjectId != null) {
-            Integer objectId;
-            try {
-                objectId = Integer.valueOf(catalogObjectId);
-            } catch (NumberFormatException exception) {
-                throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
-            }
-            if (objectId < 1) {
-                throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
-            }
-            Map<Integer, CatalogObjectPreview> catalogServiceResponse =
-                    catalogServicePort.resolveObjects(Set.of(objectId));
-            if (!catalogServiceResponse.containsKey(objectId)) {
-                throw new PostCreationException(PostCreationException.Reason.CATALOG_OBJECT_UNAVAILABLE);
+        if (image != null) {
+            try (InputStream input = image.getInputStream()) {
+                return imageValidationPort.validate(input, image.getSize());
+            } catch (IOException exception) {
+                throw new CommunityOperationException("Failed to read post image", exception);
             }
         }
+
+        return null;
+    }
+
+    private Map<Integer, CatalogObjectPreview> ensureGetObject(String object) {
+        if (object == null) {
+            return Map.of();
+        }
+        int objectId;
+        try {
+            objectId = Integer.parseInt(object);
+        } catch (NumberFormatException exception) {
+            throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
+        }
+
+        if (objectId < 1) {
+            throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
+        }
+
+        Map<Integer, CatalogObjectPreview> catalogServiceResponse =
+                catalogServicePort.resolveObjects(Set.of(objectId));
+
+        if (!catalogServiceResponse.containsKey(objectId)) {
+            throw new PostCreationException(PostCreationException.Reason.CATALOG_OBJECT_UNAVAILABLE);
+        }
+
+        return  catalogServiceResponse;
+    }
+
+    private void deleteImageOnRollback(String objectKey) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) {
+                            s3StoragePort.delete(objectKey);
+                        }
+                    }
+                }
+        );
     }
 
     private String calculateRequestHash(
@@ -287,8 +381,13 @@ public class CommunityService implements CommunityManagementUseCase {
             String text,
             String catalogObjectId,
             MultipartFile image
-    ) throws IOException, NoSuchAlgorithmException {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    ) {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException exception) {
+            throw new CommunityOperationException("Failed to initialize request hashing", exception);
+        }
 
         try (var output = new DataOutputStream(
                 new DigestOutputStream(OutputStream.nullOutputStream(), digest)
@@ -307,6 +406,8 @@ public class CommunityService implements CommunityManagementUseCase {
                     input.transferTo(output);
                 }
             }
+        } catch (IOException exception) {
+            throw new CommunityOperationException("Failed to calculate request hash", exception);
         }
 
         return HexFormat.of().formatHex(digest.digest());

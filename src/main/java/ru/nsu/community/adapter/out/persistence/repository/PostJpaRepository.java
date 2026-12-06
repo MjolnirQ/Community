@@ -7,9 +7,21 @@ import ru.nsu.community.adapter.out.persistence.entity.PostEntity;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface PostJpaRepository extends JpaRepository<PostEntity, UUID> {
+    @Query(value = """
+            SELECT p.id, p.community_id AS "communityId", p.author_id AS "authorId",
+                   p.text, p.catalog_object_id AS "catalogObjectId",
+                   p.created_at AS "createdAt", image.object_key AS "imageObjectKey",
+                   (SELECT count(*) FROM comments c WHERE c.post_id = p.id) AS "commentCount"
+            FROM posts p
+            LEFT JOIN post_images image ON image.post_id = p.id
+            WHERE p.id = :postId
+            """, nativeQuery = true)
+    Optional<PostPreviewRow> findPreviewById(@Param("postId") UUID postId);
+
     @Query(value = """
             WITH selected_posts AS (
                 SELECT p.id, p.community_id, p.author_id, p.text,

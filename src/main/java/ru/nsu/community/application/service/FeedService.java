@@ -1,9 +1,13 @@
-package ru.nsu.community.application.port;
+package ru.nsu.community.application.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import ru.nsu.community.application.port.in.*;
+import ru.nsu.community.application.port.in.FeedManagementUseCase;
+import ru.nsu.community.application.port.in.FeedPageResult;
+import ru.nsu.community.application.port.in.PostCursor;
 import ru.nsu.community.application.port.out.PostPreview;
+import ru.nsu.community.application.port.out.CatalogObjectPreview;
+import ru.nsu.community.application.port.out.CatalogServicePort;
 import ru.nsu.community.application.port.out.UserServicePort;
 import ru.nsu.community.application.port.out.UserPreview;
 import ru.nsu.community.application.port.out.store.FeedStore;
@@ -11,6 +15,7 @@ import ru.nsu.community.application.port.out.store.FeedStore;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -20,6 +25,7 @@ import java.util.stream.Collectors;
 public class FeedService implements FeedManagementUseCase {
     private final FeedStore feedStore;
     private final UserServicePort userServicePort;
+    private final CatalogServicePort catalogServicePort;
 
     @Override
     public FeedPageResult getFeed(int limit, PostCursor cursor, UUID viewerId, String accessToken) {
@@ -40,6 +46,12 @@ public class FeedService implements FeedManagementUseCase {
 
         Set<UUID> authorIds = items.stream().map(PostPreview::authorId).collect(Collectors.toSet());
         Map<UUID, UserPreview> authors = userServicePort.getUserPreviews(authorIds);
-        return new FeedPageResult(items, lastCursor, authors);
+        Set<Integer> objectIds = items.stream()
+                .map(PostPreview::catalogObjectId)
+                .filter(Objects::nonNull)
+                .map(Integer::valueOf)
+                .collect(Collectors.toSet());
+        Map<Integer, CatalogObjectPreview> catalogObjects = catalogServicePort.resolveObjects(objectIds);
+        return new FeedPageResult(items, lastCursor, authors, catalogObjects);
     }
 }
