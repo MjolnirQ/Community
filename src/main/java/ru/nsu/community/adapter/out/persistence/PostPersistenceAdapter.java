@@ -30,6 +30,11 @@ public class PostPersistenceAdapter implements PostStore {
     }
 
     @Override
+    public List<String> findImageObjectKeysByCommunityId(UUID communityId) {
+        return postJpaRepository.findImageObjectKeysByCommunityId(communityId);
+    }
+
+    @Override
     public List<PostPreview> findPostPreviewsByCommunityId(
             UUID communityId,
             Instant snapshotTime,
@@ -62,6 +67,11 @@ public class PostPersistenceAdapter implements PostStore {
                 saved.getCatalogObjectId(),
                 saved.getCreatedAt()
         );
+    }
+
+    @Override
+    public void delete(UUID postId) {
+        postJpaRepository.deleteById(postId);
     }
 
     @Override

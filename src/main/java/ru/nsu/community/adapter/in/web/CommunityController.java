@@ -17,6 +17,7 @@ import ru.nsu.community.application.port.in.FeedPageResult;
 import ru.nsu.community.application.port.in.PostResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.domain.model.Community;
+import ru.nsu.community.domain.model.Post;
 
 import java.net.URI;
 import java.util.UUID;
@@ -76,6 +77,15 @@ public class CommunityController {
     ) {
         CommunityDetails communityDetails = communityManagementUseCase.getCommunity(communityId, userId);
         return ResponseEntity.ok().body(CommunityResponse.from(communityDetails));
+    }
+
+    @DeleteMapping("/communities/{id}")
+    public ResponseEntity<Void> deleteCommunity(
+            @PathVariable("id") UUID communityId,
+            @AuthenticationPrincipal UUID userId
+    ) {
+        communityManagementUseCase.deleteCommunity(userId, communityId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/communities/{id}/join")
@@ -139,4 +149,17 @@ public class CommunityController {
         URI location = URI.create("/api/v1/posts/" + result.post().id());
         return ResponseEntity.created(location).body(mapper.toPostResponse(result));
     }
+
+    @GetMapping("/posts/{id}")
+    public ResponseEntity<PostResponse> getPost(@PathVariable("id") UUID postId) {
+        PostResult result = communityManagementUseCase.getPost(postId);
+        return ResponseEntity.ok(mapper.toPostResponse(result));
+    }
+
+    @DeleteMapping("/posts/{id}")
+    public ResponseEntity<Void> deletePost(@PathVariable("id") UUID postId, @AuthenticationPrincipal UUID userId) {
+        communityManagementUseCase.deletePost(postId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
 }

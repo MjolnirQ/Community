@@ -24,7 +24,7 @@ services:
       GARAGE_DEFAULT_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
       GARAGE_DEFAULT_BUCKET: community-images
     ports:
-      - "127.0.0.1:3900:3900"
+      - "127.0.0.1:${COMMUNITY_S3_PORT:-13900}:3900"
     volumes:
       - ./garage.toml:/etc/garage.toml:ro
       - community_garage_meta:/var/lib/garage/meta

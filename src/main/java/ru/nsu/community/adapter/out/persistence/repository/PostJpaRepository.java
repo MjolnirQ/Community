@@ -12,6 +12,14 @@ import java.util.UUID;
 
 public interface PostJpaRepository extends JpaRepository<PostEntity, UUID> {
     @Query(value = """
+            SELECT image.object_key
+            FROM post_images image
+            JOIN posts p ON p.id = image.post_id
+            WHERE p.community_id = :communityId
+            """, nativeQuery = true)
+    List<String> findImageObjectKeysByCommunityId(@Param("communityId") UUID communityId);
+
+    @Query(value = """
             SELECT p.id, p.community_id AS "communityId", p.author_id AS "authorId",
                    p.text, p.catalog_object_id AS "catalogObjectId",
                    p.created_at AS "createdAt", image.object_key AS "imageObjectKey",

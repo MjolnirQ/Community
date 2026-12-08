@@ -5,8 +5,11 @@ import ru.nsu.community.application.port.in.PostCursor;
 import ru.nsu.community.application.port.out.PostPreview;
 import ru.nsu.community.application.port.out.UserPreview;
 import ru.nsu.community.application.port.out.UserServicePort;
+import ru.nsu.community.application.port.out.CatalogServicePort;
+import ru.nsu.community.application.port.out.store.S3StoragePort;
+import ru.nsu.community.adapter.in.web.PostResponseMapper;
+import ru.nsu.community.adapter.in.web.PostCursorCodec;
 import ru.nsu.community.application.port.out.store.FeedStore;
-import ru.nsu.community.adapter.in.web.dto.FeedPage;
 import ru.nsu.community.application.service.FeedService;
 import tools.jackson.databind.ObjectMapper;
 
@@ -25,7 +28,8 @@ class FeedAuthorsTest {
     void enrichesOnlyReturnedPostsWithOneUniqueAuthorBatch() {
         var store = mock(FeedStore.class);
         var users = mock(UserServicePort.class);
-        var service = new FeedService(store, users);
+        var catalog = mock(CatalogServicePort.class);
+        var service = new FeedService(store, users, catalog);
         UUID sharedAuthor = UUID.randomUUID();
         UUID extraAuthor = UUID.randomUUID();
         var first = post(sharedAuthor);
@@ -41,7 +45,8 @@ class FeedAuthorsTest {
         assertEquals(List.of(first, second), result.items());
         verify(users).getUserPreviews(Set.of(sharedAuthor));
         verifyNoMoreInteractions(users);
-        var response = FeedPage.from(result.items(), result.authors(), "cursor");
+        var response = new PostResponseMapper(mock(S3StoragePort.class), mock(PostCursorCodec.class))
+                .toFeedPage(result);
         assertEquals("reader", response.items().get(0).author().username());
         assertEquals("reader", response.items().get(1).author().username());
         var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsBytes(response));
@@ -54,7 +59,7 @@ class FeedAuthorsTest {
         var users = mock(UserServicePort.class);
         when(store.findPreviews(isNull(), eq(Set.of()), any(Instant.class), isNull(), isNull(), eq(21)))
                 .thenReturn(List.of());
-        var page = new FeedService(store, users).getFeed(20, null, null, null);
+        var page = new FeedService(store, users, mock(CatalogServicePort.class)).getFeed(20, null, null, null);
         assertTrue(page.authors().isEmpty());
         verify(users).getUserPreviews(Set.of());
         verifyNoMoreInteractions(users);

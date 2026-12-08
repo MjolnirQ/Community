@@ -14,6 +14,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.InputStream;
+import java.io.IOException;
 import java.time.Duration;
 
 @Component
@@ -63,9 +64,9 @@ public class S3ImageStorageAdapter implements S3StoragePort {
         try {
             s3Client.putObject(
                     request,
-                    RequestBody.fromInputStream(input, sizeBytes)
+                    RequestBody.fromBytes(input.readAllBytes())
             );
-        } catch (SdkException e) {
+        } catch (SdkException | IOException e) {
             throw new ImageStorageException("Failed to upload post image", e);
         }
 

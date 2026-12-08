@@ -11,6 +11,8 @@ import java.util.UUID;
 public interface PostStore {
     Optional<PostPreview> findPreviewById(UUID postId);
 
+    List<String> findImageObjectKeysByCommunityId(UUID communityId);
+
     List<PostPreview> findPostPreviewsByCommunityId(
             UUID communityId,
             Instant snapshotTime,
@@ -20,6 +22,8 @@ public interface PostStore {
     );
 
     Post save(Post post);
+
+    void delete(UUID postId);
 
     void saveImage(UUID postId, String objectKey);
 }

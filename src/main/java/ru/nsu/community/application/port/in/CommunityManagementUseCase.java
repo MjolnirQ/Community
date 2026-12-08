@@ -10,6 +10,8 @@ import java.util.UUID;
 public interface CommunityManagementUseCase {
     FeedPageResult getCommunityPosts(UUID communityId, int limit, PostCursor cursor);
 
+    PostResult getPost(UUID postId);
+
     PostResult createPost(
             UUID communityId,
             UUID userId,
@@ -18,6 +20,8 @@ public interface CommunityManagementUseCase {
             MultipartFile image,
             String catalogObjectId
     );
+
+    void deletePost(UUID postId, UUID userId);
 
     Community createCommunity(UUID userId, CreateCommunityCommand command);
 

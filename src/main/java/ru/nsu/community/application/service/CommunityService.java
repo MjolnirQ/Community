@@ -9,17 +9,12 @@ import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.application.port.out.*;
 import ru.nsu.community.application.port.out.store.*;
+import ru.nsu.community.application.support.PostRequestHasher;
 
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.DigestOutputStream;
-import java.security.MessageDigest;
 import ru.nsu.community.domain.model.*;
 
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -28,6 +23,10 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class CommunityService implements CommunityManagementUseCase {
+    private static final int MAX_OWNED_COMMUNITIES = 10;
+    private static final int MAX_POSTS_PER_HOUR = 10;
+    private static final int MAX_POST_TEXT_LENGTH = 10_000;
+
     private final CommunityStore communityStore;
     private final MembershipStore membershipStore;
     private final PostStore postStore;
@@ -37,11 +36,131 @@ public class CommunityService implements CommunityManagementUseCase {
     private final CatalogServicePort catalogServicePort;
     private final ImageValidationPort imageValidationPort;
     private final S3StoragePort s3StoragePort;
+    private final PostRequestHasher postRequestHasher;
+
+    @Override
+    @Transactional
+    public Community createCommunity(UUID userId, CreateCommunityCommand command) {
+        String name = command.name();
+        communityStore.lockForCreation();
+
+        if (communityStore.countByOwnerId(userId) >= MAX_OWNED_COMMUNITIES) {
+            throw new CommunityCreationException(CommunityCreationException.Reason.OWNER_LIMIT);
+        }
+        if (communityStore.existsByNameIgnoreCase(name)) {
+            throw new CommunityCreationException(CommunityCreationException.Reason.NAME_TAKEN);
+        }
+
+        PostingPolicy policy = command.postingPolicy() == null
+                ? PostingPolicy.ALL_MEMBERS
+                : command.postingPolicy();
+
+        Instant createdAt = Instant.now();
+        Community community = communityStore.save(new Community(null, name, userId, policy, createdAt));
+        membershipStore.save(new Membership(null, community.id(), userId, MembershipRole.OWNER, createdAt));
+
+        return community;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CommunityPageResult getCommunities(String q, int limit, CommunityCursor cursor, UUID viewerId) {
+        String afterName = cursor == null ? null : cursor.nameKey();
+        UUID afterId = cursor == null ? null : cursor.id();
+
+        List<CommunityPreview> items = communityStore.findPreviews(q, afterName, afterId, viewerId, limit + 1);
+        return toCommunityPageResult(items, limit);
+    }
+
+    @Transactional
+    @Override
+    public CommunityPageResult getCommunitiesByMember(
+            int limit, CommunityCursor cursor, UUID viewerId, UUID memberId, String accessToken
+    ) {
+        if (!userServicePort.canViewCommunities(memberId, accessToken)) {
+            throw new UserCommunitiesAccessDeniedException("User communities are not available");
+        }
+
+        String afterName = cursor == null ? null : cursor.nameKey();
+        UUID afterId = cursor == null ? null : cursor.id();
+
+        List<CommunityPreview> items = communityStore.findCommunityPreviewsByMemberId(
+                memberId, afterName, afterId, viewerId, limit + 1
+        );
+        return toCommunityPageResult(items, limit);
+    }
+
+    @Override
+    public CommunityDetails getCommunity(UUID communityId, UUID userId) {
+        return getCommunityDetailsOrThrow(communityId, userId);
+    }
+
+    @Override
+    @Transactional
+    public CommunityDetails editCommunity(UUID communityId, UUID userId, CommunityChanges changes) {
+        if (changes.name() != null) {
+            communityStore.lockForCreation();
+        }
+        CommunityDetails communityDetails = getCommunityDetailsOrThrow(communityId, userId);
+
+        if (!communityDetails.ownerId().equals(userId)) {
+            throw new CommunityOwnershipRequiredException("Community ownership required");
+        }
+
+        if (changes.name() != null
+                && !changes.name().equalsIgnoreCase(communityDetails.name())
+                && communityStore.existsByNameIgnoreCase(changes.name())) {
+            throw new CommunityCreationException(CommunityCreationException.Reason.NAME_TAKEN);
+        }
+
+        communityStore.update(communityId, changes);
+
+        return new CommunityDetails(
+                communityDetails.id(),
+                changes.name() == null ? communityDetails.name() : changes.name(),
+                communityDetails.ownerId(),
+                changes.postingPolicy() == null ? communityDetails.postingPolicy() : changes.postingPolicy(),
+                communityDetails.memberCount(),
+                communityDetails.myMembership()
+        );
+    }
+
+    @Override
+    @Transactional
+    public void deleteCommunity(UUID userId, UUID communityId) {
+        Community community = getCommunityOrThrow(communityId);
+        ensureCanDeleteCommunity(userId, community);
+
+        List<String> imageObjectKeys = postStore.findImageObjectKeysByCommunityId(communityId);
+        communityStore.deleteById(communityId);
+        imageObjectKeys.forEach(this::deleteImageOnCommit);
+    }
+
+    @Override
+    @Transactional
+    public boolean joinCommunity(UUID communityId, UUID userId) {
+        getCommunityOrThrow(communityId);
+
+        return membershipStore.addMemberIfAbsent(communityId, userId);
+    }
+
+    @Override
+    @Transactional
+    public void leaveCommunity(UUID communityId, UUID userId) {
+        getCommunityOrThrow(communityId);
+        Membership membership = getMembershipOrThrow(userId, communityId);
+
+        if (!membership.canLeave()) {
+            throw new MemberCantLeaveCommunityException("Owner can't leave his community");
+        }
+
+        membershipStore.leaveCommunity(communityId, userId);
+    }
 
     @Override
     @Transactional(readOnly = true)
     public FeedPageResult getCommunityPosts(UUID communityId, int limit, PostCursor cursor) {
-        ensureGetCommunity(communityId);
+        getCommunityOrThrow(communityId);
         Instant snapshotTime = cursor == null ? Instant.now() : cursor.snapshotTime();
         Instant afterCreatedAt = cursor == null ? null : cursor.afterCreatedAt();
         UUID afterId = cursor == null ? null : cursor.afterId();
@@ -70,152 +189,23 @@ public class CommunityService implements CommunityManagementUseCase {
 
     @Override
     @Transactional
-    public Community createCommunity(UUID userId, CreateCommunityCommand command) {
-        String name = command.name();
-        communityStore.lockForCreation();
+    public PostResult getPost(UUID postId) {
+        PostPreview post = getPostPreviewOrThrow(postId);
 
-        if (communityStore.countByOwnerId(userId) >= 10) {
-            throw new CommunityCreationException(CommunityCreationException.Reason.OWNER_LIMIT);
-        }
-        if (communityStore.existsByNameIgnoreCase(name)) {
-            throw new CommunityCreationException(CommunityCreationException.Reason.NAME_TAKEN);
-        }
+        UserPreview author = userServicePort
+                .getUserPreviews(Set.of(post.authorId()))
+                .get(post.authorId());
 
-        PostingPolicy policy = command.postingPolicy() == null
-                ? PostingPolicy.ALL_MEMBERS
-                : command.postingPolicy();
+        CatalogObjectPreview object = null;
 
-        Instant createdAt = Instant.now();
-        Community community = communityStore.save(new Community(null, name, userId, policy, createdAt));
-        membershipStore.save(new Membership(null, community.id(), userId, MembershipRole.OWNER, createdAt));
-
-        return community;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public CommunityPageResult getCommunities(String q, int limit, CommunityCursor cursor, UUID viewerId) {
-        String afterName = cursor == null ? null : cursor.nameKey();
-        UUID afterId = cursor == null ? null : cursor.id();
-
-        List<CommunityPreview> items = communityStore.findPreviews(q, afterName, afterId, viewerId, limit + 1);
-        CommunityCursor lastCursor = null;
-
-        if (items.size() > limit) {
-            items = items.subList(0, limit);
-            CommunityPreview lastPreview = items.getLast();
-            lastCursor = new CommunityCursor(lastPreview.nameKey(), lastPreview.id());
+        if (post.catalogObjectId() != null) {
+            Integer objectId = Integer.valueOf(post.catalogObjectId());
+            object = catalogServicePort
+                    .resolveObjects(Set.of(objectId))
+                    .get(objectId);
         }
 
-        return new CommunityPageResult(items, lastCursor);
-    }
-
-    @Transactional
-    @Override
-    public CommunityPageResult getCommunitiesByMember(
-            int limit, CommunityCursor cursor, UUID viewerId, UUID memberId, String accessToken
-    ) {
-        if (!userServicePort.canViewCommunities(memberId, accessToken)) {
-            throw new UserCommunitiesAccessDeniedException("User communities are not available");
-        }
-
-        String afterName = cursor == null ? null : cursor.nameKey();
-        UUID afterId = cursor == null ? null : cursor.id();
-
-        List<CommunityPreview> items = communityStore.findCommunityPreviewsByMemberId(
-                memberId, afterName, afterId, viewerId, limit + 1
-        );
-        CommunityCursor lastCursor = null;
-
-        if (items.size() > limit) {
-            items = items.subList(0, limit);
-            CommunityPreview lastPreview = items.getLast();
-            lastCursor = new CommunityCursor(lastPreview.nameKey(), lastPreview.id());
-        }
-
-        return new CommunityPageResult(items, lastCursor);
-    }
-
-
-    @Override
-    public CommunityDetails getCommunity(UUID communityId, UUID userId) {
-        return communityStore.findDetailsById(communityId, userId).orElseThrow(
-                () -> new CommunityNotFoundException("Community not found")
-        );
-    }
-
-    @Override
-    @Transactional
-    public boolean joinCommunity(UUID communityId, UUID userId) {
-        Community community = ensureGetCommunity(communityId);
-
-        return membershipStore.addMemberIfAbsent(communityId, userId);
-    }
-
-    @Override
-    @Transactional
-    public void leaveCommunity(UUID communityId, UUID userId) {
-        ensureGetCommunity(communityId);
-        Membership membership = ensureGetMembership(userId, communityId);
-
-        if (!membership.canLeave()) {
-            throw new MemberCantLeaveCommunityException("Owner can't leave his community");
-        }
-
-        membershipStore.leaveCommunity(communityId, userId);
-    }
-
-    @Override
-    @Transactional
-    public CommunityDetails editCommunity(UUID communityId, UUID userId, CommunityChanges changes) {
-        if (changes.name() != null) {
-            communityStore.lockForCreation();
-        }
-        CommunityDetails communityDetails = ensureGetCommunityDetails(communityId, userId);
-
-        if (!communityDetails.ownerId().equals(userId)) {
-            throw new CommunityOwnershipRequiredException("Community ownership required");
-        }
-
-        if (changes.name() != null
-                && !changes.name().equalsIgnoreCase(communityDetails.name())
-                && communityStore.existsByNameIgnoreCase(changes.name())) {
-            throw new CommunityCreationException(CommunityCreationException.Reason.NAME_TAKEN);
-        }
-
-        communityStore.update(communityId, changes);
-
-        return new CommunityDetails(
-                communityDetails.id(),
-                changes.name() == null ? communityDetails.name() : changes.name(),
-                communityDetails.ownerId(),
-                changes.postingPolicy() == null ? communityDetails.postingPolicy() : changes.postingPolicy(),
-                communityDetails.memberCount(),
-                communityDetails.myMembership()
-        );
-    }
-
-
-    @Override
-    public void deleteCommunity(UUID userId, UUID communityId) {
-    }
-
-    private CommunityDetails ensureGetCommunityDetails(UUID communityId, UUID userId) {
-        return communityStore.findDetailsById(communityId, userId).orElseThrow(
-                () -> new CommunityNotFoundException("Community not found")
-        );
-    }
-
-    private Community ensureGetCommunity(UUID communityId) {
-        return communityStore.findById(communityId).orElseThrow(
-                () -> new CommunityNotFoundException("Community not found")
-        );
-    }
-
-    private Membership ensureGetMembership(UUID userId, UUID communityId) {
-        return membershipStore.findMembership(communityId, userId).orElseThrow(
-                () -> new MembershipNotFoundException("Membership not found")
-        );
+        return PostResult.from(post, author, object);
     }
 
     @Override
@@ -231,7 +221,7 @@ public class CommunityService implements CommunityManagementUseCase {
         postCreationEventStore.lockByAuthorId(userId);
 
         Optional<IdempotencyKey> existingKey = keyStore.findByUserIdAndKey(userId, idempotencyKey);
-        String requestHash = calculateRequestHash(communityId, text, catalogObjectId, image);
+        String requestHash = postRequestHasher.calculate(communityId, text, catalogObjectId, image);
 
         if (existingKey.isPresent()) {
             IdempotencyKey saved = existingKey.get();
@@ -241,32 +231,28 @@ public class CommunityService implements CommunityManagementUseCase {
             }
 
             Post post = saved.post();
-            PostPreview preview = postStore.findPreviewById(post.id()).orElseThrow(
-                    () -> new IllegalStateException("Idempotency key references a missing post")
-            );
+            PostPreview preview = getPostPreviewOrThrow(post.id());
             return toPostResult(post, preview.imageObjectKey(),
-                    ensureGetObject(post.catalogObjectId()), preview.commentCount());
+                    getCatalogObjectsOrThrow(post.catalogObjectId() == null ?
+                            List.of() :
+                            List.of(post.catalogObjectId())), preview.commentCount());
         }
 
         if ((text == null || text.isBlank()) && image == null) {
             throw new PostCreationException(PostCreationException.Reason.EMPTY_CONTENT);
         }
 
-        String contentType = ensureCreatePost(communityId, userId, text, image);
-        Map<Integer, CatalogObjectPreview> objectPreviewMap = ensureGetObject(catalogObjectId);
+        ensureCanPublishPost(communityId, userId);
+        validatePostText(text);
 
-        String imageObjectKey = null;
+        ensurePostCreationLimitNotExceeded(userId);
 
-        if (image != null) {
-            imageObjectKey = "posts/" + UUID.randomUUID();
+        String contentType = validatePostImage(image);
+        Map<Integer, CatalogObjectPreview> objectPreviewMap = getCatalogObjectsOrThrow(
+                catalogObjectId == null ? List.of() : List.of(catalogObjectId)
+        );
 
-            try (InputStream inputStream = image.getInputStream()) {
-                s3StoragePort.upload(imageObjectKey, inputStream, image.getSize(), contentType);
-                deleteImageOnRollback(imageObjectKey);
-            } catch (IOException exception) {
-                throw new CommunityOperationException("Failed to read post image", exception);
-            }
-        }
+        String imageObjectKey = uploadPostImage(image, contentType);
 
         Instant createdAt  = Instant.now();
         Post savedPost = postStore.save(new Post(
@@ -289,24 +275,50 @@ public class CommunityService implements CommunityManagementUseCase {
         return toPostResult(savedPost, imageObjectKey, objectPreviewMap, 0);
     }
 
-    private PostResult toPostResult(
-            Post post, String imageObjectKey,
-            Map<Integer, CatalogObjectPreview> catalogObjects, long commentCount
-    ) {
-        UserPreview author = userServicePort.getUserPreviews(Set.of(post.authorId())).get(post.authorId());
-        CatalogObjectPreview catalogObject = post.catalogObjectId() == null
-                ? null
-                : catalogObjects.get(Integer.valueOf(post.catalogObjectId()));
-        return new PostResult(post, author, imageObjectKey, catalogObject, commentCount);
+    @Override
+    @Transactional
+    public void deletePost(UUID postId, UUID userId) {
+        PostPreview post = getPostPreviewOrThrow(postId);
+        Community community = getCommunityOrThrow(post.communityId());
+
+        ensureDeletePost(postId, userId, post, community);
+        if (post.imageObjectKey() != null) {
+            deleteImageOnCommit(post.imageObjectKey());
+        }
     }
 
-    private String ensureCreatePost(
-            UUID communityId,
-            UUID userId,
-            String postText,
-            MultipartFile image
-    ) {
-        Community community = ensureGetCommunity(communityId);
+    private CommunityDetails getCommunityDetailsOrThrow(UUID communityId, UUID userId) {
+        return communityStore.findDetailsById(communityId, userId).orElseThrow(
+                () -> new CommunityNotFoundException("Community not found")
+        );
+    }
+
+    private Community getCommunityOrThrow(UUID communityId) {
+        return communityStore.findById(communityId).orElseThrow(
+                () -> new CommunityNotFoundException("Community not found")
+        );
+    }
+
+    private Membership getMembershipOrThrow(UUID userId, UUID communityId) {
+        return membershipStore.findMembership(communityId, userId).orElseThrow(
+                () -> new MembershipNotFoundException("Membership not found")
+        );
+    }
+
+    private PostPreview getPostPreviewOrThrow(UUID postId) {
+        return postStore.findPreviewById(postId).orElseThrow(
+                () -> new PostNotFoundException("Post not found")
+        );
+    }
+
+    private void ensureCanDeleteCommunity(UUID userId, Community community) {
+        if (!userId.equals(community.ownerId())) {
+            throw new CommunityOwnershipRequiredException("Only the community owner can delete the community");
+        }
+    }
+
+    private void ensureCanPublishPost(UUID communityId, UUID userId) {
+        Community community = getCommunityOrThrow(communityId);
         Membership membership = membershipStore.findMembership(communityId, userId).orElseThrow(
                 () -> new PostCreationException(PostCreationException.Reason.POSTING_FORBIDDEN)
         );
@@ -315,18 +327,24 @@ public class CommunityService implements CommunityManagementUseCase {
                 && !membership.role().equals(MembershipRole.OWNER)) {
             throw new PostCreationException(PostCreationException.Reason.POSTING_FORBIDDEN);
         }
+    }
 
-        if (postText != null && postText.codePointCount(0, postText.length()) > 10_000) {
+    private void validatePostText(String postText) {
+        if (postText != null && postText.codePointCount(0, postText.length()) > MAX_POST_TEXT_LENGTH) {
             throw new PostCreationException(PostCreationException.Reason.TEXT_TOO_LONG);
         }
+    }
 
+    private void ensurePostCreationLimitNotExceeded(UUID userId) {
         Instant now = Instant.now();
         Instant since = now.minus(1, ChronoUnit.HOURS);
 
-        if (postCreationEventStore.countByAuthorIdAndCreatedAtAfter(userId, since) >= 10) {
+        if (postCreationEventStore.countByAuthorIdAndCreatedAtAfter(userId, since) >= MAX_POSTS_PER_HOUR) {
             throw new PostCreationLimitExceededException();
         }
+    }
 
+    private String validatePostImage(MultipartFile image) {
         if (image != null) {
             try (InputStream input = image.getInputStream()) {
                 return imageValidationPort.validate(input, image.getSize());
@@ -338,29 +356,73 @@ public class CommunityService implements CommunityManagementUseCase {
         return null;
     }
 
-    private Map<Integer, CatalogObjectPreview> ensureGetObject(String object) {
-        if (object == null) {
-            return Map.of();
+    private void ensureDeletePost(UUID postId, UUID userId, PostPreview post, Community community) {
+        if (!userId.equals(post.authorId()) && !userId.equals(community.ownerId())) {
+            throw new PostDeletionForbiddenException("Only the post author or community owner can delete the post");
         }
-        int objectId;
-        try {
-            objectId = Integer.parseInt(object);
-        } catch (NumberFormatException exception) {
-            throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
-        }
+        postStore.delete(postId);
+    }
 
-        if (objectId < 1) {
-            throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
+    private Map<Integer, CatalogObjectPreview> getCatalogObjectsOrThrow(List<String> objects) {
+        Set<Integer> objectIds = new HashSet<>();
+        for (String object : objects) {
+            int objectId;
+            try {
+                objectId = Integer.parseInt(object);
+            } catch (NumberFormatException exception) {
+                throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
+            }
+
+            if (objectId < 1) {
+                throw new PostCreationException(PostCreationException.Reason.INVALID_CATALOG_OBJECT_ID);
+            }
+            objectIds.add(objectId);
         }
 
         Map<Integer, CatalogObjectPreview> catalogServiceResponse =
-                catalogServicePort.resolveObjects(Set.of(objectId));
+                catalogServicePort.resolveObjects(objectIds);
 
-        if (!catalogServiceResponse.containsKey(objectId)) {
+        if (!catalogServiceResponse.keySet().containsAll(objectIds)) {
             throw new PostCreationException(PostCreationException.Reason.CATALOG_OBJECT_UNAVAILABLE);
         }
 
-        return  catalogServiceResponse;
+        return catalogServiceResponse;
+    }
+
+    private CommunityPageResult toCommunityPageResult(List<CommunityPreview> items, int limit) {
+        CommunityCursor nextCursor = null;
+        if (items.size() > limit) {
+            items = items.subList(0, limit);
+            CommunityPreview last = items.getLast();
+            nextCursor = new CommunityCursor(last.nameKey(), last.id());
+        }
+        return new CommunityPageResult(items, nextCursor);
+    }
+
+    private PostResult toPostResult(
+            Post post, String imageObjectKey,
+            Map<Integer, CatalogObjectPreview> catalogObjects, long commentCount
+    ) {
+        UserPreview author = userServicePort.getUserPreviews(Set.of(post.authorId())).get(post.authorId());
+        CatalogObjectPreview catalogObject = post.catalogObjectId() == null
+                ? null
+                : catalogObjects.get(Integer.valueOf(post.catalogObjectId()));
+        return new PostResult(post, author, imageObjectKey, catalogObject, commentCount);
+    }
+
+    private String uploadPostImage(MultipartFile image, String contentType) {
+        if (image == null) {
+            return null;
+        }
+
+        String imageObjectKey = "posts/" + UUID.randomUUID();
+        try (InputStream inputStream = image.getInputStream()) {
+            s3StoragePort.upload(imageObjectKey, inputStream, image.getSize(), contentType);
+            deleteImageOnRollback(imageObjectKey);
+        } catch (IOException exception) {
+            throw new CommunityOperationException("Failed to read post image", exception);
+        }
+        return imageObjectKey;
     }
 
     private void deleteImageOnRollback(String objectKey) {
@@ -376,52 +438,16 @@ public class CommunityService implements CommunityManagementUseCase {
         );
     }
 
-    private String calculateRequestHash(
-            UUID communityId,
-            String text,
-            String catalogObjectId,
-            MultipartFile image
-    ) {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException exception) {
-            throw new CommunityOperationException("Failed to initialize request hashing", exception);
-        }
-
-        try (var output = new DataOutputStream(
-                new DigestOutputStream(OutputStream.nullOutputStream(), digest)
-        )) {
-            writeHashField(output, communityId.toString());
-            writeHashField(output, text);
-            writeHashField(output, catalogObjectId);
-
-            boolean hasImage = image != null && !image.isEmpty();
-            output.writeBoolean(hasImage);
-
-            if (hasImage) {
-                output.writeLong(image.getSize());
-
-                try (InputStream input = image.getInputStream()) {
-                    input.transferTo(output);
+    private void deleteImageOnCommit(String objectKey) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_COMMITTED) {
+                            s3StoragePort.delete(objectKey);
+                        }
+                    }
                 }
-            }
-        } catch (IOException exception) {
-            throw new CommunityOperationException("Failed to calculate request hash", exception);
-        }
-
-        return HexFormat.of().formatHex(digest.digest());
-    }
-
-    private void writeHashField(DataOutputStream output, String value)
-            throws IOException {
-        if (value == null) {
-            output.writeInt(-1);
-            return;
-        }
-
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
+        );
     }
 }

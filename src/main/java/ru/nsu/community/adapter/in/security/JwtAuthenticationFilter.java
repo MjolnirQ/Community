@@ -6,11 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import ru.nsu.community.adapter.out.user.UserServiceClient;
 import ru.nsu.community.adapter.out.user.dto.IntrospectionResponse;
@@ -40,15 +39,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = authorizationHeader.substring(7);
 
-        IntrospectionResponse introspectionResponse = userServiceClient.introspect(token);
+        IntrospectionResponse introspectionResponse;
+        try {
+            introspectionResponse = userServiceClient.introspect(token);
+        } catch (RestClientException exception) {
+            errorWriter.write(request, response, HttpStatus.SERVICE_UNAVAILABLE,
+                    "Session verification service is unavailable");
+            return;
+        }
+
+        if (introspectionResponse == null
+                || (introspectionResponse.active() && introspectionResponse.userId() == null)) {
+            errorWriter.write(request, response, HttpStatus.SERVICE_UNAVAILABLE,
+                    "Session verification service returned an invalid response");
+            return;
+        }
 
         if (introspectionResponse.active()) {
-            if (introspectionResponse.userId() == null) {
-                throw new IllegalStateException(
-                        "Active token response does not contain user_id"
-                );
-            }
-
             Authentication authentication = new UsernamePasswordAuthenticationToken(
                     introspectionResponse.userId(),
                     null,

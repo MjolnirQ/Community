@@ -1,6 +1,11 @@
 package ru.nsu.community.adapter.in.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -15,18 +20,11 @@ import ru.nsu.community.adapter.out.Image.InvalidPostImageException;
 import ru.nsu.community.adapter.in.InvalidCursorException;
 import ru.nsu.community.adapter.in.web.dto.ApiErrorResponse;
 import ru.nsu.community.adapter.out.s3.ImageStorageException;
-import ru.nsu.community.application.port.in.CommunityCreationException;
-import ru.nsu.community.application.port.in.CommunityNotFoundException;
-import ru.nsu.community.application.port.in.CommunityOwnershipRequiredException;
-import ru.nsu.community.application.port.in.MemberCantLeaveCommunityException;
-import ru.nsu.community.application.port.in.MembershipNotFoundException;
-import ru.nsu.community.application.port.in.UserCommunitiesAccessDeniedException;
+import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.adapter.out.user.UserNotFoundException;
-import ru.nsu.community.application.port.in.PostCreationException;
-import ru.nsu.community.application.port.in.PostCreationLimitExceededException;
-import ru.nsu.community.application.port.in.CommunityOperationException;
 
 
+@Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -50,8 +48,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ImageStorageException.class)
     public ResponseEntity<ApiErrorResponse> handleImageStorage(
-            HttpServletRequest request
+            ImageStorageException exception, HttpServletRequest request
     ) {
+        log.error("Image storage operation failed; request_id={}", RequestIdFilter.getRequestId(request), exception);
         return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR",
                 "Failed to store post image");
     }
@@ -81,6 +80,12 @@ public class ApiExceptionHandler {
         };
     }
 
+    @ExceptionHandler(CommentCreationLimitExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleCommentCreationLimit(HttpServletRequest request) {
+        return error(request, HttpStatus.TOO_MANY_REQUESTS, "COMMENT_CREATION_LIMIT_EXCEEDED",
+                "A user can create at most one comment every 10 seconds");
+    }
+
     @ExceptionHandler(PostCreationLimitExceededException.class)
     public ResponseEntity<ApiErrorResponse> handlePostCreationLimit(HttpServletRequest request) {
         return error(request, HttpStatus.TOO_MANY_REQUESTS, "POST_CREATION_LIMIT_EXCEEDED",
@@ -93,6 +98,23 @@ public class ApiExceptionHandler {
                 "A required service is unavailable");
     }
 
+    @ExceptionHandler(CommentNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleCommentNotFound(HttpServletRequest request) {
+        return error(request, HttpStatus.NOT_FOUND, "COMMENT_NOT_FOUND", "Comment not found");
+    }
+
+    @ExceptionHandler(CommentDeletionForbiddenException.class)
+    public ResponseEntity<ApiErrorResponse> handleCommentDeletionForbidden(HttpServletRequest request) {
+        return error(request, HttpStatus.FORBIDDEN, "FORBIDDEN",
+                "Only the comment author or community owner can delete the comment");
+    }
+
+    @ExceptionHandler(PostDeletionForbiddenException.class)
+    public ResponseEntity<ApiErrorResponse> handlePostDeletionForbidden(HttpServletRequest request) {
+        return error(request, HttpStatus.FORBIDDEN, "FORBIDDEN",
+                "Only the post author or community owner can delete the post");
+    }
+
     @ExceptionHandler(CommunityOwnershipRequiredException.class)
     public ResponseEntity<ApiErrorResponse> handleOwnershipRequired(HttpServletRequest request) {
         return error(request, HttpStatus.FORBIDDEN, "FORBIDDEN", "Only the community owner can perform this action");
@@ -101,6 +123,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(CommunityNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleCommunityNotFound(HttpServletRequest request) {
         return error(request, HttpStatus.NOT_FOUND, "COMMUNITY_NOT_FOUND", "Community not found");
+    }
+
+    @ExceptionHandler(PostNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handlePostNotFound(HttpServletRequest request) {
+        return error(request, HttpStatus.NOT_FOUND, "POST_NOT_FOUND", "Post not found");
     }
 
     @ExceptionHandler(MembershipNotFoundException.class)
@@ -151,6 +178,40 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleUnreadableBody(HttpServletRequest request) {
         return error(request, HttpStatus.BAD_REQUEST, "INVALID_REQUEST_BODY", "Request body is missing or invalid");
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiErrorResponse> handleMissingRequestHeader(HttpServletRequest request) {
+        return error(request, HttpStatus.BAD_REQUEST, "INVALID_REQUEST_HEADER",
+                "A required request header is missing");
+    }
+
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    public ResponseEntity<ApiErrorResponse> handleDatabaseFailure(
+            Exception exception, HttpServletRequest request
+    ) {
+        log.error("Database operation failed; request_id={}", RequestIdFilter.getRequestId(request), exception);
+        return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR",
+                "An internal server error occurred");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> handleUnexpectedException(
+            Exception exception, HttpServletRequest request
+    ) {
+        if (exception instanceof ErrorResponse errorResponse) {
+            HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
+            if (!status.is5xxServerError()) {
+                return ResponseEntity.status(status)
+                        .headers(errorResponse.getHeaders())
+                        .body(ApiErrorResponse.of(status.name(), "Request could not be processed",
+                                RequestIdFilter.getRequestId(request)));
+            }
+        }
+
+        log.error("Request failed; request_id={}", RequestIdFilter.getRequestId(request), exception);
+        return error(request, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR",
+                "An internal server error occurred");
     }
 
     private ResponseEntity<ApiErrorResponse> error(

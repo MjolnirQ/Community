@@ -31,6 +31,14 @@ public class SecurityConfig {
                                 "/api/v1/communities", "/api/v1/communities/*", "/api/v1/communities/*/posts",
                                 "/api/v1/users/*/communities", "/api/v1/posts/*", "/api/v1/posts/*/comments", "/api/v1/feed")
                         .permitAll()
+                        .requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs",
+                                "/v3/api-docs/**",
+                                "/v3/api-docs.yaml"
+                        )
+                        .permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthenticationFilter(userServiceClient, errorWriter), UsernamePasswordAuthenticationFilter.class)
                 .build();
