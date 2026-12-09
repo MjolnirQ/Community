@@ -35,9 +35,15 @@ public class CommunityPersistenceAdapter implements CommunityStore {
 
     @Override
     public List<CommunityPreview> findPreviews(
-            String q, String afterName, UUID afterId, UUID viewerId, int fetchSize
+            String q, Integer afterMatchRank, String afterName, UUID afterId, UUID viewerId, int fetchSize
     ) {
-        return jpaRepository.findCommunityPreviews(toLikePattern(q), afterName, afterId, viewerId, fetchSize)
+        String query = q == null ? null : q.toLowerCase(Locale.ROOT);
+        String escapedQuery = query == null ? null : escapeLike(query);
+        return jpaRepository.findCommunityPreviews(
+                        query, escapedQuery == null ? null : escapedQuery + "%",
+                        escapedQuery == null ? null : "%" + escapedQuery + "%",
+                        afterMatchRank, afterName, afterId, viewerId, fetchSize
+                )
                 .stream()
                 .map(this::toPreview)
                 .toList();
@@ -132,19 +138,13 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 row.getId(),
                 row.getName(),
                 row.getNameKey(),
+                row.getMatchRank(),
                 row.getMemberCount(),
                 role == null ? null : MembershipRole.valueOf(role)
         );
     }
 
-    private String toLikePattern(String q) {
-        if (q == null || q.isBlank()) {
-            return null;
-        }
-
-        return "%" + q.strip().toLowerCase(Locale.ROOT)
-                .replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_") + "%";
+    private String escapeLike(String query) {
+        return query.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

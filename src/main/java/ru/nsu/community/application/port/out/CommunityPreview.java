@@ -8,6 +8,7 @@ public record CommunityPreview(
         UUID id,
         String name,
         String nameKey,
+        int matchRank,
         long memberCount,
         MembershipRole myMembership
 ) {}

@@ -27,6 +27,12 @@ import ru.nsu.community.adapter.out.user.UserNotFoundException;
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(CommunityQueryTooShortException.class)
+    public ResponseEntity<ApiErrorResponse> handleCommunityQueryTooShort(HttpServletRequest request) {
+        return error(request, HttpStatus.BAD_REQUEST, "QUERY_TOO_SHORT",
+                "Community search query must contain at least 2 characters");
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiErrorResponse> handleUploadSizeExceeded(HttpServletRequest request) {
         return error(request, HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE",

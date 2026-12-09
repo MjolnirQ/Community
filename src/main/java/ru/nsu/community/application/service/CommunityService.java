@@ -2,9 +2,12 @@ package ru.nsu.community.application.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.application.port.out.*;
@@ -37,6 +40,9 @@ public class CommunityService implements CommunityManagementUseCase {
     private final ImageValidationPort imageValidationPort;
     private final S3StoragePort s3StoragePort;
     private final PostRequestHasher postRequestHasher;
+    private final S3ImageDeletionEventStore s3ImageDeletionEventStore;
+
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional
@@ -65,10 +71,17 @@ public class CommunityService implements CommunityManagementUseCase {
     @Override
     @Transactional(readOnly = true)
     public CommunityPageResult getCommunities(String q, int limit, CommunityCursor cursor, UUID viewerId) {
+        String query = q == null || q.isBlank() ? null : q.strip();
+        if (query != null && query.codePointCount(0, query.length()) < 2) {
+            throw new CommunityQueryTooShortException();
+        }
+        Integer afterMatchRank = cursor == null ? null : cursor.matchRank();
         String afterName = cursor == null ? null : cursor.nameKey();
         UUID afterId = cursor == null ? null : cursor.id();
 
-        List<CommunityPreview> items = communityStore.findPreviews(q, afterName, afterId, viewerId, limit + 1);
+        List<CommunityPreview> items = communityStore.findPreviews(
+                query, afterMatchRank, afterName, afterId, viewerId, limit + 1
+        );
         return toCommunityPageResult(items, limit);
     }
 
@@ -133,7 +146,7 @@ public class CommunityService implements CommunityManagementUseCase {
 
         List<String> imageObjectKeys = postStore.findImageObjectKeysByCommunityId(communityId);
         communityStore.deleteById(communityId);
-        imageObjectKeys.forEach(this::deleteImageOnCommit);
+        imageObjectKeys.forEach(s3ImageDeletionEventStore::save);
     }
 
     @Override
@@ -283,7 +296,7 @@ public class CommunityService implements CommunityManagementUseCase {
 
         ensureDeletePost(postId, userId, post, community);
         if (post.imageObjectKey() != null) {
-            deleteImageOnCommit(post.imageObjectKey());
+            s3ImageDeletionEventStore.save(post.imageObjectKey());
         }
     }
 
@@ -394,7 +407,7 @@ public class CommunityService implements CommunityManagementUseCase {
         if (items.size() > limit) {
             items = items.subList(0, limit);
             CommunityPreview last = items.getLast();
-            nextCursor = new CommunityCursor(last.nameKey(), last.id());
+            nextCursor = new CommunityCursor(last.matchRank(), last.nameKey(), last.id());
         }
         return new CommunityPageResult(items, nextCursor);
     }
@@ -426,25 +439,17 @@ public class CommunityService implements CommunityManagementUseCase {
     }
 
     private void deleteImageOnRollback(String objectKey) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
         TransactionSynchronizationManager.registerSynchronization(
                 new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
                         if (status == STATUS_ROLLED_BACK) {
-                            s3StoragePort.delete(objectKey);
-                        }
-                    }
-                }
-        );
-    }
-
-    private void deleteImageOnCommit(String objectKey) {
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_COMMITTED) {
-                            s3StoragePort.delete(objectKey);
+                            template.executeWithoutResult(transactionStatus ->
+                                    s3ImageDeletionEventStore.save(objectKey)
+                            );
                         }
                     }
                 }

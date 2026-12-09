@@ -35,7 +35,9 @@ public class CommunityCursorCodec implements CursorCodec<CommunityCursor>{
             byte[] json = Base64.getUrlDecoder().decode(cursor);
             CommunityCursor position = objectMapper.readValue(json, CommunityCursor.class);
 
-            if (position == null || position.nameKey() == null || position.id() == null) {
+            if (position == null || position.matchRank() == null
+                    || position.matchRank() < 0 || position.matchRank() > 2
+                    || position.nameKey() == null || position.id() == null) {
                 throw new InvalidCursorException();
             }
 

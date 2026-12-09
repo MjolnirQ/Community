@@ -16,6 +16,7 @@ public interface CommunityStore {
 
     List<CommunityPreview> findPreviews(
             String q,
+            Integer afterMatchRank,
             String afterName,
             UUID afterId,
             UUID viewerId,

@@ -147,7 +147,8 @@ Authorization: Bearer <access_token>
 }
 ```
 
-- Название: 3–64 символа после удаления пробелов по краям, уникальное без учёта регистра. Поиск `q` — по подстроке без учёта регистра.
+- Название: 3–64 символа после удаления пробелов по краям, уникальное без учёта регистра.
+- Параметр `q` задаёт поиск по подстроке названия без учёта регистра. Пробелы по краям удаляются. Минимальная длина непустого запроса — 2 символа; иначе возвращается `400 QUERY_TOO_SHORT`. Без `q` или с пустым значением возвращается общий список.
 - Владелец может иметь до 10 сообществ. При создании он получает членство с ролью `owner`.
 - `posting_policy`: `all_members` — публикация участниками, `owner_only` — только владельцем. Значение по умолчанию при создании — `all_members`.
 - Редактирование и удаление доступны владельцу. При редактировании пропущенные поля не изменяются.
@@ -305,7 +306,9 @@ curl.exe -X POST "http://localhost:8080/api/v1/communities/<community_id>/posts"
 
 `items` содержит элементы соответствующего типа. `next_cursor: null` означает конец списка. При переходе между страницами параметры поиска сохраняются.
 
-Сообщества сортируются по названию без учёта регистра и UUID по возрастанию. Посты и комментарии — по времени создания и UUID по убыванию.
+Без поиска сообщества сортируются по названию без учёта регистра, затем по UUID по возрастанию. При поиске сначала возвращаются полные совпадения, затем совпадения начала названия, затем остальные вхождения. Внутри каждой группы — название без учёта регистра и UUID по возрастанию. При переходе между страницами нужно сохранять тот же `q`.
+
+Посты и комментарии сортируются по времени создания и UUID по убыванию.
 
 Курсор постов фиксирует время начала просмотра. Новые посты доступны при повторном запросе первой страницы.
 
@@ -325,7 +328,7 @@ curl.exe -X POST "http://localhost:8080/api/v1/communities/<community_id>/posts"
 
 | HTTP | Коды |
 | --- | --- |
-| `400` | `VALIDATION_FAILED`, `INVALID_REQUEST_BODY`, `INVALID_REQUEST_HEADER`, `INVALID_CURSOR`, `POST_TEXT_TOO_LONG`, `POST_CONTENT_REQUIRED`, `INVALID_CATALOG_OBJECT_ID`, `CATALOG_OBJECT_UNAVAILABLE`, `INVALID_POST_IMAGE` |
+| `400` | `QUERY_TOO_SHORT`, `VALIDATION_FAILED`, `INVALID_REQUEST_BODY`, `INVALID_REQUEST_HEADER`, `INVALID_CURSOR`, `POST_TEXT_TOO_LONG`, `POST_CONTENT_REQUIRED`, `INVALID_CATALOG_OBJECT_ID`, `CATALOG_OBJECT_UNAVAILABLE`, `INVALID_POST_IMAGE` |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` |
 | `404` | `COMMUNITY_NOT_FOUND`, `POST_NOT_FOUND`, `COMMENT_NOT_FOUND`, `MEMBERSHIP_NOT_FOUND`, `NOT_FOUND` |
