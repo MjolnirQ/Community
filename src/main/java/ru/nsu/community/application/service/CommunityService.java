@@ -16,6 +16,7 @@ import ru.nsu.community.adapter.out.s3.ImageStorageException;
 import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.application.port.out.*;
 import ru.nsu.community.application.port.out.store.*;
+import ru.nsu.community.application.support.PostImageRollbackCleanup;
 import ru.nsu.community.application.support.PostRequestHasher;
 
 import java.io.IOException;
@@ -50,8 +51,7 @@ public class CommunityService implements CommunityManagementUseCase {
     private final PostRequestHasher postRequestHasher;
     private final S3ImageDeletionEventStore s3ImageDeletionEventStore;
 
-    private final PlatformTransactionManager transactionManager;
-    private final S3OrphanCleanupFilesWriter cleanupFilesWriter;
+    private final PostImageRollbackCleanup postImageRollbackCleanup;
 
     @Override
     @Transactional
@@ -246,23 +246,10 @@ public class CommunityService implements CommunityManagementUseCase {
         String requestHash = postRequestHasher.calculate(communityId, text, catalogObjectId, image);
 
         if (existingKey.isPresent()) {
-            IdempotencyKey saved = existingKey.get();
-
-            if (!saved.requestHash().equals(requestHash)) {
-                throw new PostCreationException(PostCreationException.Reason.IDEMPOTENCY_CONFLICT);
-            }
-
-            Post post = saved.post();
-            PostPreview preview = getPostPreviewOrThrow(post.id());
-            return toPostResult(post, preview.imageObjectKey(),
-                    getCatalogObjectsOrThrow(post.catalogObjectId() == null ?
-                            List.of() :
-                            List.of(post.catalogObjectId())), preview.commentCount());
+            return replayCreatedPost(existingKey.get(), requestHash);
         }
 
-        if ((text == null || text.isBlank()) && image == null) {
-            throw new PostCreationException(PostCreationException.Reason.EMPTY_CONTENT);
-        }
+        ensurePostHasContent(text, image);
 
         ensureCanPublishPost(communityId, userId);
         validatePostText(text);
@@ -339,6 +326,12 @@ public class CommunityService implements CommunityManagementUseCase {
         }
     }
 
+    private void ensurePostHasContent(String text, MultipartFile image) {
+        if ((text == null || text.isBlank()) && image == null) {
+            throw new PostCreationException(PostCreationException.Reason.EMPTY_CONTENT);
+        }
+    }
+
     private void ensureCanPublishPost(UUID communityId, UUID userId) {
         Community community = getCommunityOrThrow(communityId);
         Membership membership = membershipStore.findMembership(communityId, userId).orElseThrow(
@@ -364,6 +357,19 @@ public class CommunityService implements CommunityManagementUseCase {
         if (postCreationEventStore.countByAuthorIdAndCreatedAtAfter(userId, since) >= MAX_POSTS_PER_HOUR) {
             throw new PostCreationLimitExceededException();
         }
+    }
+
+    private PostResult replayCreatedPost(IdempotencyKey savedKey, String requestHash) {
+        if (!savedKey.requestHash().equals(requestHash)) {
+            throw new PostCreationException(PostCreationException.Reason.IDEMPOTENCY_CONFLICT);
+        }
+
+        Post post = savedKey.post();
+        PostPreview preview = getPostPreviewOrThrow(post.id());
+        return toPostResult(post, preview.imageObjectKey(),
+                getCatalogObjectsOrThrow(post.catalogObjectId() == null ?
+                        List.of() :
+                        List.of(post.catalogObjectId())), preview.commentCount());
     }
 
     private String validatePostImage(MultipartFile image) {
@@ -440,59 +446,10 @@ public class CommunityService implements CommunityManagementUseCase {
         String imageObjectKey = "posts/" + UUID.randomUUID();
         try (InputStream inputStream = image.getInputStream()) {
             s3StoragePort.upload(imageObjectKey, inputStream, image.getSize(), contentType);
-            deleteImageOnRollback(imageObjectKey);
+            postImageRollbackCleanup.scheduleOnRollback(imageObjectKey);
         } catch (IOException exception) {
             throw new CommunityOperationException("Failed to read post image", exception);
         }
         return imageObjectKey;
-    }
-
-    private void deleteImageOnRollback(String objectKey) {
-        TransactionTemplate template = new TransactionTemplate(transactionManager);
-        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) {
-                            try {
-                                template.executeWithoutResult(transactionStatus ->
-                                        s3ImageDeletionEventStore.save(objectKey)
-                                );
-                            } catch (CannotCreateTransactionException | DataAccessResourceFailureException dbException) {
-                                log.warn(
-                                        "Failed to save image deletion task; attempting direct S3 deletion. object_key={}",
-                                        objectKey,
-                                        dbException
-                                );
-                                try {
-                                    s3StoragePort.delete(objectKey);
-                                } catch (ImageStorageException storageException) {
-                                    log.error(
-                                            "Image cleanup failed: task was not saved and direct S3 deletion failed. object_key={}",
-                                            objectKey,
-                                            storageException
-                                    );
-
-                                    registerOrphanImage(objectKey);
-                                }
-                            }
-                        }
-                    }
-                }
-        );
-    }
-
-    private void registerOrphanImage(String objectKey) {
-        try {
-            cleanupFilesWriter.append(objectKey);
-        } catch (UncheckedIOException exception) {
-            log.error(
-                    "Failed to register orphan image for cleanup. object_key={}",
-                    objectKey,
-                    exception
-            );
-        }
     }
 }
