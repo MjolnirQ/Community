@@ -14,7 +14,7 @@ import java.util.Locale;
 
 @Component
 public class PostImageValidator implements ImageValidationPort {
-    public static final int MAX_PIXELS = 60_000;
+    public static final int MAX_PIXELS = 16_000_000;
     private static final long MAX_SIZE_BYTES = 10L * 1024 * 1024;
 
     @Override
