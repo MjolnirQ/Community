@@ -1,9 +1,6 @@
-package ru.nsu.community.adapter.in.web;
+package ru.nsu.community.adapter.in.web.cursor;
 
-import lombok.RequiredArgsConstructor;
 import ru.nsu.community.adapter.in.InvalidCursorException;
-import ru.nsu.community.application.port.in.CommentCursor;
-import ru.nsu.community.application.port.in.CommunityCursor;
 import ru.nsu.community.application.port.in.Cursor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;

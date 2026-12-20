@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import ru.nsu.community.adapter.in.web.cursor.CommunityCursorCodec;
+import ru.nsu.community.adapter.in.web.cursor.PostCursorCodec;
 import ru.nsu.community.adapter.in.web.dto.*;
 import ru.nsu.community.application.port.in.CommunityManagementUseCase;
 import ru.nsu.community.application.port.in.CommunityPageResult;
@@ -17,7 +19,6 @@ import ru.nsu.community.application.port.in.FeedPageResult;
 import ru.nsu.community.application.port.in.PostResult;
 import ru.nsu.community.application.port.out.CommunityDetails;
 import ru.nsu.community.domain.model.Community;
-import ru.nsu.community.domain.model.Post;
 
 import java.net.URI;
 import java.util.UUID;

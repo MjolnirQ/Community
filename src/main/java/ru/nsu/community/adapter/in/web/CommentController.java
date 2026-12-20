@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import ru.nsu.community.adapter.in.web.cursor.CommentCursorCodec;
 import ru.nsu.community.adapter.in.web.dto.CommentCreateRequest;
 import ru.nsu.community.adapter.in.web.dto.CommentPageResponse;
 import ru.nsu.community.adapter.in.web.dto.CommentResponse;

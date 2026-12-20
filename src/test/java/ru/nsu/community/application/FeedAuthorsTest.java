@@ -8,7 +8,7 @@ import ru.nsu.community.application.port.out.UserServicePort;
 import ru.nsu.community.application.port.out.CatalogServicePort;
 import ru.nsu.community.application.port.out.store.S3StoragePort;
 import ru.nsu.community.adapter.in.web.PostResponseMapper;
-import ru.nsu.community.adapter.in.web.PostCursorCodec;
+import ru.nsu.community.adapter.in.web.cursor.PostCursorCodec;
 import ru.nsu.community.application.port.out.store.FeedStore;
 import ru.nsu.community.application.service.FeedService;
 import tools.jackson.databind.ObjectMapper;

@@ -2,6 +2,7 @@ package ru.nsu.community.adapter.in.web;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import ru.nsu.community.adapter.in.web.cursor.PostCursorCodec;
 import ru.nsu.community.adapter.in.web.dto.CatalogObjectResponse;
 import ru.nsu.community.adapter.in.web.dto.FeedPage;
 import ru.nsu.community.adapter.in.web.dto.PostResponse;

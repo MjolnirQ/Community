@@ -1,13 +1,9 @@
-package ru.nsu.community.adapter.in.web;
+package ru.nsu.community.adapter.in.web.cursor;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import ru.nsu.community.adapter.in.InvalidCursorException;
 import ru.nsu.community.application.port.in.PostCursor;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-
-import java.util.Base64;
 
 @Component
 public class PostCursorCodec extends CursorCodec<PostCursor> {

@@ -86,7 +86,7 @@ public class CommunityService implements CommunityManagementUseCase {
         }
         Integer afterMatchRank = cursor == null ? null : cursor.matchRank();
         String afterName = cursor == null ? null : cursor.nameKey();
-        UUID afterId = cursor == null ? null : cursor.id();
+        UUID afterId = cursor == null ? null : cursor.afterId();
 
         List<CommunityPreview> items = communityStore.findPreviews(
                 query, afterMatchRank, afterName, afterId, viewerId, limit + 1
@@ -104,7 +104,7 @@ public class CommunityService implements CommunityManagementUseCase {
         }
 
         String afterName = cursor == null ? null : cursor.nameKey();
-        UUID afterId = cursor == null ? null : cursor.id();
+        UUID afterId = cursor == null ? null : cursor.afterId();
 
         List<CommunityPreview> items = communityStore.findCommunityPreviewsByMemberId(
                 memberId, afterName, afterId, viewerId, limit + 1

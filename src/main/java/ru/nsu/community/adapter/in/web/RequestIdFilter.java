@@ -15,7 +15,7 @@ import java.util.UUID;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestIdFilter extends OncePerRequestFilter {
-    private static final String ATTRIBUTE = RequestIdFilter.class.getName() + ".requestId";
+    private static final String ATTRIBUTE = "requestId";
 
     public static String getRequestId(HttpServletRequest request) {
         return (String) request.getAttribute(ATTRIBUTE);
@@ -25,9 +25,7 @@ public class RequestIdFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChainchain
     ) throws ServletException, IOException {
-        if (getRequestId(request) == null) {
-            request.setAttribute(ATTRIBUTE, UUID.randomUUID().toString());
-        }
+        request.setAttribute(ATTRIBUTE, UUID.randomUUID().toString());
         filterChainchain.doFilter(request, response);
     }
 }

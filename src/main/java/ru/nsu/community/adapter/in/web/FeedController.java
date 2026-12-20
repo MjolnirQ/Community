@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import ru.nsu.community.adapter.in.web.cursor.PostCursorCodec;
 import ru.nsu.community.adapter.in.web.dto.FeedPage;
 import ru.nsu.community.application.port.in.FeedManagementUseCase;
 import ru.nsu.community.application.port.in.FeedPageResult;

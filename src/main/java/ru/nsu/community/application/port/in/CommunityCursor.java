@@ -5,5 +5,5 @@ import java.util.UUID;
 public record CommunityCursor(
         Integer matchRank,
         String nameKey,
-        UUID id
+        UUID afterId
 ) implements Cursor {}
