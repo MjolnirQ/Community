@@ -2,17 +2,9 @@ package ru.nsu.community.application.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.CannotCreateTransactionException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
-import ru.nsu.community.adapter.out.s3.ImageStorageException;
 import ru.nsu.community.application.port.in.*;
 import ru.nsu.community.application.port.out.*;
 import ru.nsu.community.application.port.out.store.*;
@@ -22,10 +14,8 @@ import ru.nsu.community.application.support.PostRequestHasher;
 import java.io.IOException;
 import java.io.InputStream;
 
-import ru.nsu.community.application.support.S3OrphanCleanupFilesWriter;
 import ru.nsu.community.domain.model.*;
 
-import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
