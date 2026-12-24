@@ -160,6 +160,7 @@ Authorization: Bearer <access_token>
 | DELETE | `/communities/{id}` | Удалить сообщество | `204` |
 | POST | `/communities/{id}/join` | Вступить в сообщество | `200`, `{"joined":true}` |
 | DELETE | `/communities/{id}/membership` | Выйти из сообщества | `204` |
+| GET | `/communities/{id}/members` | Список участников | `200`, массив участников |
 | GET | `/users/{id}/communities` | Получить сообщества пользователя; параметры `limit`, `cursor` | `200`, страница сообществ |
 
 Тело создания и редактирования (`application/json`):
@@ -208,6 +209,8 @@ Authorization: Bearer <access_token>
 ```
 
 `my_membership`: `owner`, `member` или `null`. `visibility` — `public`, `image_url` сообщества — `null`.
+
+Сообщество также содержит поле `rules` с правилами сообщества. Его можно передать при создании и изменении настроек, а GET `/communities/{id}` возвращает сохранённое значение. `GET /communities/{id}/members` возвращает `user_id`, `role` и `joined_at` для каждого участника.
 
 ### Посты и лента
 

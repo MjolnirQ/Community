@@ -16,7 +16,8 @@ public record CreateCommunityRequest(
 
         @JsonProperty("posting_policy")
         @Pattern(regexp = "all_members|owner_only")
-        String postingPolicy
+        String postingPolicy,
+        @Size(max = 10000) String rules
 ) {
     public CreateCommunityRequest {
         if (name != null) {
@@ -28,6 +29,6 @@ public record CreateCommunityRequest(
         PostingPolicy policy = postingPolicy == null
                 ? null
                 : PostingPolicy.valueOf(postingPolicy.toUpperCase(Locale.ROOT));
-        return new CreateCommunityCommand(name, policy);
+        return new CreateCommunityCommand(name, policy, rules);
     }
 }

@@ -61,7 +61,7 @@ public class CommunityService implements CommunityManagementUseCase {
                 : command.postingPolicy();
 
         Instant createdAt = Instant.now();
-        Community community = communityStore.save(new Community(null, name, userId, policy, createdAt));
+        Community community = communityStore.save(new Community(null, name, userId, policy, command.rules(), createdAt));
         membershipStore.save(new Membership(null, community.id(), userId, MembershipRole.OWNER, createdAt));
 
         return community;
@@ -132,6 +132,7 @@ public class CommunityService implements CommunityManagementUseCase {
                 changes.name() == null ? communityDetails.name() : changes.name(),
                 communityDetails.ownerId(),
                 changes.postingPolicy() == null ? communityDetails.postingPolicy() : changes.postingPolicy(),
+                changes.rules() == null ? communityDetails.rules() : changes.rules(),
                 communityDetails.memberCount(),
                 communityDetails.myMembership()
         );

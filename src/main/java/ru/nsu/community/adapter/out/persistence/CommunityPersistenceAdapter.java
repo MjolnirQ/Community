@@ -73,6 +73,9 @@ public class CommunityPersistenceAdapter implements CommunityStore {
         if (newName != null) {
             community.setName(newName);
         }
+        if (changes.rules() != null) {
+            community.setRules(changes.rules());
+        }
     }
 
     @Override
@@ -106,6 +109,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 entity.getName(),
                 entity.getOwnerId(),
                 entity.getPostingPolicy(),
+                entity.getRules(),
                 entity.getCreatedAt()
         );
     }
@@ -116,6 +120,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 .name(community.name())
                 .ownerId(community.ownerId())
                 .postingPolicy(community.postingPolicy())
+                .rules(community.rules())
                 .createdAt(community.createdAt())
                 .build();
     }
@@ -127,6 +132,7 @@ public class CommunityPersistenceAdapter implements CommunityStore {
                 row.getName(),
                 row.getOwnerId(),
                 PostingPolicy.valueOf(row.getPostingPolicy()),
+                row.getRules(),
                 row.getMemberCount(),
                 role == null ? null : MembershipRole.valueOf(role)
         );

@@ -14,6 +14,7 @@ public record CommunityResponse(
         @JsonProperty("owner_id") UUID ownerId,
         String visibility,
         @JsonProperty("posting_policy") String postingPolicy,
+        String rules,
         @JsonProperty("member_count") int memberCount,
         @JsonProperty("my_membership") String myMembership
 ) {
@@ -24,6 +25,7 @@ public record CommunityResponse(
                 community.ownerId(),
                 "public",
                 community.postingPolicy().name().toLowerCase(Locale.ROOT),
+                community.rules(),
                 1,
                 "owner"
         );
@@ -36,6 +38,7 @@ public record CommunityResponse(
                 community.ownerId(),
                 "public",
                 community.postingPolicy().name().toLowerCase(Locale.ROOT),
+                community.rules(),
                 Math.toIntExact(community.memberCount()),
                 community.myMembership() == null ? null : community.myMembership().name().toLowerCase(Locale.ROOT)
         );

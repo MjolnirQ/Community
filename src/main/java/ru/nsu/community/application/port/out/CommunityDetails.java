@@ -11,6 +11,7 @@ public record CommunityDetails(
         String name,
         UUID ownerId,
         PostingPolicy postingPolicy,
+        String rules,
         long memberCount,
         MembershipRole myMembership
 ) {}

@@ -8,9 +8,11 @@ import ru.nsu.community.adapter.out.persistence.entity.MembershipEntity;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface MembershipJpaRepository extends JpaRepository<MembershipEntity, UUID> {
+    List<MembershipEntity> findByCommunity_IdOrderByJoinedAtAsc(UUID communityId);
     @Modifying
     @Query(value = """
             INSERT INTO memberships (id, community_id, user_id, role, joined_at)

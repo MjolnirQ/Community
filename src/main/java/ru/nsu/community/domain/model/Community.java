@@ -8,6 +8,7 @@ public record Community(
         String name,
         UUID ownerId,
         PostingPolicy postingPolicy,
+        String rules,
         Instant createdAt
 ) {
     public boolean canPublish(UUID userId, boolean member) {

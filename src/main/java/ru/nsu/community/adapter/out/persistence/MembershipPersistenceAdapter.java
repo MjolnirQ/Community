@@ -11,6 +11,7 @@ import ru.nsu.community.domain.model.MembershipRole;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -53,6 +54,13 @@ public class MembershipPersistenceAdapter implements MembershipStore {
     @Override
     public Optional<Membership> findMembership(UUID communityId, UUID userId) {
         return membershipRepository.findMembership(communityId, userId).map(this::toDomain);
+    }
+
+    @Override
+    public List<Membership> findByCommunityId(UUID communityId) {
+        return membershipRepository.findByCommunity_IdOrderByJoinedAtAsc(communityId).stream()
+                .map(e -> new Membership(e.getId(), e.getCommunity().getId(), e.getUserId(), e.getRole(), e.getJoinedAt()))
+                .toList();
     }
 
     private Membership toDomain(MembershipJpaRepository.MembershipRow row) {

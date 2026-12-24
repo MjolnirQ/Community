@@ -93,7 +93,7 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
     );
 
     @Query(value = """
-            SELECT c.id, c.name, c.owner_id AS "ownerId", c.posting_policy AS "postingPolicy",
+            SELECT c.id, c.name, c.owner_id AS "ownerId", c.posting_policy AS "postingPolicy", c.rules AS "rules",
                    (SELECT count(*) FROM memberships m WHERE m.community_id = c.id) AS "memberCount",
                    viewer.role AS "myMembership"
             FROM communities c
@@ -114,6 +114,7 @@ public interface CommunityJpaRepository extends JpaRepository<CommunityEntity, U
         UUID getOwnerId();
 
         String getPostingPolicy();
+        String getRules();
 
         long getMemberCount();
 

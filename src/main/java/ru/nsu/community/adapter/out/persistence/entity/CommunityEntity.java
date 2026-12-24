@@ -35,6 +35,9 @@ public class CommunityEntity {
     @Column(name = "posting_policy", nullable = false)
     private PostingPolicy postingPolicy;
 
+    @Column(name = "rules", columnDefinition = "TEXT")
+    private String rules;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 }

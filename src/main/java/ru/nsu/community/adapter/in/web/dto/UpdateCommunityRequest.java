@@ -13,7 +13,8 @@ public record UpdateCommunityRequest(
         String name,
         @JsonProperty("posting_policy")
         @Pattern(regexp = "all_members|owner_only")
-        String postingPolicy
+        String postingPolicy,
+        @Size(max = 10000) String rules
 ) {
     public UpdateCommunityRequest {
         if (name != null) {
@@ -25,6 +26,6 @@ public record UpdateCommunityRequest(
         PostingPolicy policy = postingPolicy == null
                 ? null
                 : PostingPolicy.valueOf(postingPolicy.toUpperCase(Locale.ROOT));
-        return new CommunityChanges(name, policy);
+        return new CommunityChanges(name, policy, rules);
     }
 }

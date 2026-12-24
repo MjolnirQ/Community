@@ -22,6 +22,8 @@ import ru.nsu.community.domain.model.Community;
 
 import java.net.URI;
 import java.util.UUID;
+import java.util.List;
+import ru.nsu.community.application.port.out.store.MembershipStore;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -31,6 +33,12 @@ public class CommunityController {
     private final CommunityCursorCodec communityCursorCodec;
     private final PostCursorCodec postCursorCodec;
     private final PostResponseMapper mapper;
+    private final MembershipStore membershipStore;
+
+    @GetMapping("/communities/{id}/members")
+    public List<CommunityMemberResponse> getMembers(@PathVariable("id") UUID communityId) {
+        return membershipStore.findByCommunityId(communityId).stream().map(CommunityMemberResponse::from).toList();
+    }
 
     @PostMapping("/communities")
     public ResponseEntity<CommunityResponse> createCommunity(
